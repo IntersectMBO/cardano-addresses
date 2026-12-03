@@ -1,5 +1,9 @@
 ## [4.2.1]
 
+### Fixed
+
+- Reject empty `RequireAllOf` subterms (`all []`) as `LedgerIncompatible` during required validation, preventing signature-free spending.
+
 ## [4.2.0]  - 2026-11-27
 
 ### Added

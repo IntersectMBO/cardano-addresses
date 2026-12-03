@@ -50,14 +50,33 @@ spec = do
         specScriptValidated RequiredValidation
             [iii|at_least 3 [ #{verKeyH1}, #{verKeyH2}, active_from 10, active_until 25]|]
 
-        specScriptValidated RequiredValidation
+        -- An empty 'all' is vacuously true on-ledger and is rejected at every
+        -- nesting depth, including when hidden under 'any' or 'at_least'.
+        specScriptNotValidated LedgerIncompatible RequiredValidation
             [iii|all []|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|any [all [], #{verKeyH1}]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|at_least 1 [all [], #{verKeyH1}, #{verKeyH2}]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|any [all [all []], #{verKeyH1}]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [all [], #{verKeyH1}]|]
 
         specScriptNotValidated Malformed RequiredValidation
             [iii|any [ #{verKeyH1}, #{verKeyH2}, active_from a]|]
 
-        specScriptNotValidated (NotRecommended EmptyList) RecommendedValidation
+        specScriptNotValidated LedgerIncompatible RecommendedValidation
             [iii|all []|]
+
+        -- Recommended validation still reports an 'all' that contains only
+        -- timelocks, since that case is not structurally empty.
+        specScriptNotValidated (NotRecommended EmptyList) RecommendedValidation
+            [iii|all [active_from 100]|]
 
         -- Timelock-only thresholds are rejected: they impose no signature
         -- requirement and can be satisfied by choosing a validity interval.
