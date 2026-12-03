@@ -440,9 +440,12 @@ requiredValidation script = do
     -- it cannot be hidden under RequireAnyOf or a sibling RequireSomeOf.
     unless (noMZero script) $ Left LedgerIncompatible
     -- A RequireAllOf [] subterm is vacuously true for the ledger, no matter
-    -- where it occurs. Reject it structurally before checking satisfiability so
-    -- it cannot be hidden under RequireAnyOf or a sibling RequireSomeOf.
-    unless (noEmptyAll script) $ Left LedgerIncompatible
+    -- where it occurs. A top-level empty 'all' is the long-standing, explicitly
+    -- allowed RequiredValidation case, and inside an 'all' it cannot weaken the
+    -- signature requirement. Under an 'at_least', however, it lowers the number
+    -- of signatures needed to reach the threshold, so reject it structurally.
+    -- Empty 'all' branches under 'any' are rejected by noHiddenAlwaysTrue below.
+    unless (noHiddenEmptyAll script) $ Left LedgerIncompatible
     -- Native scripts are parsed by the ledger as signed integers for the
     -- 'at_least' threshold. Reject thresholds that do not fit into a signed
     -- 'Int' so that they cannot be serialized into a negative CBOR integer.
@@ -466,14 +469,16 @@ requiredValidation script = do
         ActiveFromSlot _ -> True
         ActiveUntilSlot _ -> True
 
-    noEmptyAll = \case
-        RequireSignatureOf _ -> True
-        RequireAllOf [] -> False
-        RequireAllOf xs -> all noEmptyAll xs
-        RequireAnyOf xs -> all noEmptyAll xs
-        RequireSomeOf _ xs -> all noEmptyAll xs
-        ActiveFromSlot _ -> True
-        ActiveUntilSlot _ -> True
+    noHiddenEmptyAll = go False
+      where
+        go underAtLeast = \case
+            RequireSignatureOf _ -> True
+            RequireAllOf [] -> not underAtLeast
+            RequireAllOf xs -> all (go underAtLeast) xs
+            RequireAnyOf xs -> all (go underAtLeast) xs
+            RequireSomeOf _ xs -> all (go True) xs
+            ActiveFromSlot _ -> True
+            ActiveUntilSlot _ -> True
 
     noBigM = \case
         RequireSignatureOf _ -> True
@@ -501,9 +506,10 @@ requiredValidation script = do
     -- transaction validity interval. Every timelock (active_from _ /
     -- active_until _) is treated as such, because validity intervals are chosen
     -- by the transaction author and a timelock imposes no cryptographic
-    -- authorization. Empty 'all' subterms are rejected structurally above; they
-    -- are still treated as satisfiable here so that this predicate remains
-    -- faithful to ledger semantics.
+    -- authorization. An empty 'all' is vacuously true on-ledger, so it is
+    -- treated as satisfiable here too; this catches every signature-free
+    -- empty-'all' branch except those under 'at_least', which are rejected
+    -- structurally above.
     canSatisfyWithoutSignature = \case
         RequireSignatureOf _ -> False
         RequireAllOf xs -> all canSatisfyWithoutSignature xs

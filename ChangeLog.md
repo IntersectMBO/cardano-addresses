@@ -2,7 +2,7 @@
 
 ### Fixed
 
-- Reject empty `RequireAllOf` subterms (`all []`) as `LedgerIncompatible` during required validation, preventing signature-free spending.
+- Reject empty `RequireAllOf` subterms (`all []`) that are nested under `any` or `at_least` as `LedgerIncompatible` during required validation, preventing signature-free spending and threshold weakening. The long-standing top-level `all []` allowance at required validation is preserved; recommended validation still rejects it.
 
 ## [4.2.0]  - 2026-11-27
 

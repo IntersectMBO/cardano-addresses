@@ -315,9 +315,9 @@ spec = do
             let script = RequireAllOf [RequireAnyOf [ RequireSignatureOf (KeyHash Payment "<wrong key hash>")]]
             validateScript RequiredValidation script `shouldBe` (Left WrongKeyHash)
 
-        it "incorrect RequireAllOf [] (always true on-ledger)" $ do
+        it "correct RequireAllOf [] (top-level RequiredValidation allowance)" $ do
             let script = RequireAllOf []
-            validateScript RequiredValidation script `shouldBe` (Left LedgerIncompatible)
+            validateScript RequiredValidation script `shouldBe` (Right ())
 
         it "incorrect RequireAnyOf []" $ do
             let script = RequireAnyOf []
@@ -388,10 +388,12 @@ spec = do
             let script = RequireSomeOf 1 [verKeyHash3, verKeyHash4]
             validateScript RequiredValidation script `shouldBe` Right ()
 
-    describe "RequireAllOf [] rejected (fund-loss guard)" $ do
-        it "RequireAllOf [] is LedgerIncompatible (always satisfiable by the ledger)" $ do
+    describe "RequireAllOf [] fund-loss guard" $ do
+        -- The top-level empty 'all' is the long-standing RequiredValidation
+        -- allowance and must stay accepted for backward compatibility.
+        it "top-level RequireAllOf [] remains accepted" $ do
             let script = RequireAllOf []
-            validateScript RequiredValidation script `shouldBe` Left LedgerIncompatible
+            validateScript RequiredValidation script `shouldBe` Right ()
 
         it "empty RequireAllOf hidden under RequireAnyOf is LedgerIncompatible" $ do
             let script = RequireAnyOf [RequireAllOf [], verKeyHash1]
@@ -405,18 +407,29 @@ spec = do
             let script = RequireSomeOf 2 [RequireAllOf [], verKeyHash1, verKeyHash2]
             validateScript RequiredValidation script `shouldBe` Left LedgerIncompatible
 
-        it "empty RequireAllOf under RequireAllOf is LedgerIncompatible" $ do
-            let script = RequireAllOf [verKeyHash1, RequireAllOf []]
+        it "empty RequireAllOf is not hidden behind satisfied keys in a 2-of-3" $ do
+            let script = RequireSomeOf 2 [verKeyHash1, verKeyHash2, RequireAllOf []]
             validateScript RequiredValidation script `shouldBe` Left LedgerIncompatible
 
-        it "nested empty RequireAllOf is LedgerIncompatible" $ do
+        it "empty RequireAllOf under RequireAllOf is accepted when a key is still required" $ do
+            let script = RequireAllOf [verKeyHash1, RequireAllOf []]
+            validateScript RequiredValidation script `shouldBe` Right ()
+
+        it "nested empty RequireAllOf under RequireAnyOf is LedgerIncompatible" $ do
             let script = RequireAnyOf [RequireAllOf [RequireAllOf []], verKeyHash1]
             validateScript RequiredValidation script `shouldBe` Left LedgerIncompatible
 
-        it "deeply nested empty RequireAllOf is LedgerIncompatible" $ do
+        it "deeply nested empty RequireAllOf under RequireAnyOf is LedgerIncompatible" $ do
             let script = RequireAnyOf
                     [ RequireAnyOf [RequireAllOf [RequireAllOf []]]
                     , verKeyHash1
+                    ]
+            validateScript RequiredValidation script `shouldBe` Left LedgerIncompatible
+
+        it "empty RequireAllOf nested under an at_least inside an all is LedgerIncompatible" $ do
+            let script = RequireAllOf
+                    [ verKeyHash1
+                    , RequireSomeOf 2 [verKeyHash2, verKeyHash3, RequireAllOf []]
                     ]
             validateScript RequiredValidation script `shouldBe` Left LedgerIncompatible
 
@@ -424,6 +437,12 @@ spec = do
             property $ \script ->
                 validateScriptOfTemplate RequiredValidation
                     (RequireAnyOf [RequireAllOf [], script :: Script Cosigner])
+                    === Left LedgerIncompatible
+
+        it "property: RequireAllOf [] anywhere under RequireSomeOf is always rejected" $
+            property $ \script ->
+                validateScriptOfTemplate RequiredValidation
+                    (RequireSomeOf 1 [script, RequireAllOf [] :: Script Cosigner])
                     === Left LedgerIncompatible
 
         it "non-empty RequireAllOf is accepted" $ do
@@ -596,9 +615,13 @@ spec = do
             validateScript RecommendedValidation script `shouldBe` Left LedgerIncompatible
 
     describe "validateScript - expectations for RecomendedValidation" $ do
-        it "incorrect RequireAllOf []" $ do
+        it "top-level RequireAllOf [] is NotRecommended EmptyList" $ do
             let script = RequireAllOf []
-            validateScript RecommendedValidation script `shouldBe` Left LedgerIncompatible
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended EmptyList)
+
+        it "empty RequireAllOf under RequireAllOf is NotRecommended EmptyList" $ do
+            let script = RequireAllOf [verKeyHash1, RequireAllOf []]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended EmptyList)
 
         it "incorrect in nested 1" $ do
             let script = RequireSomeOf 1 [verKeyHash1, RequireAllOf [] ]
@@ -885,9 +908,9 @@ spec = do
         let cosigner2 = RequireSignatureOf (Cosigner 2)
         let cosigner3 = RequireSignatureOf (Cosigner 3)
 
-        it "incorrect RequireAllOf [] (always true on-ledger)" $ do
+        it "top-level RequireAllOf [] remains accepted" $ do
             let script = RequireAllOf []
-            validateScriptOfTemplate RequiredValidation script `shouldBe` (Left LedgerIncompatible)
+            validateScriptOfTemplate RequiredValidation script `shouldBe` Right ()
 
         it "empty RequireAllOf hidden under RequireAnyOf is LedgerIncompatible" $ do
             let script = RequireAnyOf [RequireAllOf [], cosigner0]
@@ -897,11 +920,15 @@ spec = do
             let script = RequireSomeOf 1 [RequireAllOf [], cosigner0]
             validateScriptOfTemplate RequiredValidation script `shouldBe` Left LedgerIncompatible
 
-        it "empty RequireAllOf under RequireAllOf is LedgerIncompatible" $ do
-            let script = RequireAllOf [cosigner0, RequireAllOf []]
+        it "empty RequireAllOf disguised as 2-of-3 is LedgerIncompatible" $ do
+            let script = RequireSomeOf 2 [cosigner0, cosigner1, RequireAllOf []]
             validateScriptOfTemplate RequiredValidation script `shouldBe` Left LedgerIncompatible
 
-        it "nested empty RequireAllOf is LedgerIncompatible" $ do
+        it "empty RequireAllOf under RequireAllOf is accepted when a key is still required" $ do
+            let script = RequireAllOf [cosigner0, RequireAllOf []]
+            validateScriptOfTemplate RequiredValidation script `shouldBe` Right ()
+
+        it "nested empty RequireAllOf under RequireAnyOf is LedgerIncompatible" $ do
             let script = RequireAnyOf [RequireAllOf [RequireAllOf []], cosigner0]
             validateScriptOfTemplate RequiredValidation script `shouldBe` Left LedgerIncompatible
 
@@ -990,9 +1017,13 @@ spec = do
             let script = RequireSomeOf 2 [cosigner0, cosigner1, ActiveFromSlot 1]
             validateScriptOfTemplate RequiredValidation script `shouldBe` Right ()
 
-        it "incorrect RequireAllOf []" $ do
+        it "top-level RequireAllOf [] is NotRecommended EmptyList" $ do
             let script = RequireAllOf []
-            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left LedgerIncompatible
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended EmptyList)
+
+        it "empty RequireAllOf under RequireAllOf is NotRecommended EmptyList" $ do
+            let script = RequireAllOf [cosigner1, RequireAllOf []]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended EmptyList)
 
         it "incorrect in nested 1" $ do
             let script = RequireSomeOf 1 [cosigner1, RequireAllOf [] ]
