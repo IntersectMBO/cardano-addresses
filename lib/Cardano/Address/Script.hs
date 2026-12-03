@@ -439,6 +439,10 @@ requiredValidation script = do
     -- where it occurs. Reject it structurally before checking satisfiability so
     -- it cannot be hidden under RequireAnyOf or a sibling RequireSomeOf.
     unless (noMZero script) $ Left LedgerIncompatible
+    -- A RequireAllOf [] subterm is vacuously true for the ledger, no matter
+    -- where it occurs. Reject it structurally before checking satisfiability so
+    -- it cannot be hidden under RequireAnyOf or a sibling RequireSomeOf.
+    unless (noEmptyAll script) $ Left LedgerIncompatible
     -- Native scripts are parsed by the ledger as signed integers for the
     -- 'at_least' threshold. Reject thresholds that do not fit into a signed
     -- 'Int' so that they cannot be serialized into a negative CBOR integer.
@@ -459,6 +463,15 @@ requiredValidation script = do
         RequireAnyOf xs -> all noMZero xs
         RequireSomeOf 0 _ -> False
         RequireSomeOf _ xs -> all noMZero xs
+        ActiveFromSlot _ -> True
+        ActiveUntilSlot _ -> True
+
+    noEmptyAll = \case
+        RequireSignatureOf _ -> True
+        RequireAllOf [] -> False
+        RequireAllOf xs -> all noEmptyAll xs
+        RequireAnyOf xs -> all noEmptyAll xs
+        RequireSomeOf _ xs -> all noEmptyAll xs
         ActiveFromSlot _ -> True
         ActiveUntilSlot _ -> True
 
@@ -488,12 +501,12 @@ requiredValidation script = do
     -- transaction validity interval. Every timelock (active_from _ /
     -- active_until _) is treated as such, because validity intervals are chosen
     -- by the transaction author and a timelock imposes no cryptographic
-    -- authorization. We intentionally do NOT treat an empty 'all' as always
-    -- true here because the project explicitly allows 'all []' at
-    -- RequiredValidation; that case is already handled by RecommendedValidation.
+    -- authorization. Empty 'all' subterms are rejected structurally above; they
+    -- are still treated as satisfiable here so that this predicate remains
+    -- faithful to ledger semantics.
     canSatisfyWithoutSignature = \case
         RequireSignatureOf _ -> False
-        RequireAllOf xs -> not (null xs) && all canSatisfyWithoutSignature xs
+        RequireAllOf xs -> all canSatisfyWithoutSignature xs
         RequireAnyOf xs -> any canSatisfyWithoutSignature xs
         RequireSomeOf m xs ->
             m <= fromIntegral (length (filter canSatisfyWithoutSignature xs))
