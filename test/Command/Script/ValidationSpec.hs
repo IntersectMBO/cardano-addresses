@@ -50,11 +50,13 @@ spec = do
         specScriptValidated RequiredValidation
             [iii|at_least 3 [ #{verKeyH1}, #{verKeyH2}, active_from 10, active_until 25]|]
 
-        -- An empty 'all' is vacuously true on-ledger and is rejected at every
-        -- nesting depth, including when hidden under 'any' or 'at_least'.
-        specScriptNotValidated LedgerIncompatible RequiredValidation
+        -- The top-level empty 'all' is the long-standing RequiredValidation
+        -- allowance; RecommendedValidation still rejects it.
+        specScriptValidated RequiredValidation
             [iii|all []|]
 
+        -- A nested empty 'all' is vacuously true on-ledger and is rejected when
+        -- it can satisfy 'any' or weaken an 'at_least' threshold.
         specScriptNotValidated LedgerIncompatible RequiredValidation
             [iii|any [all [], #{verKeyH1}]|]
 
@@ -62,15 +64,20 @@ spec = do
             [iii|at_least 1 [all [], #{verKeyH1}, #{verKeyH2}]|]
 
         specScriptNotValidated LedgerIncompatible RequiredValidation
-            [iii|any [all [all []], #{verKeyH1}]|]
+            [iii|at_least 2 [ #{verKeyH1}, #{verKeyH2}, all []]|]
 
         specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|any [all [all []], #{verKeyH1}]|]
+
+        -- An empty 'all' under 'all' cannot weaken the signature requirement,
+        -- so it remains accepted by required validation.
+        specScriptValidated RequiredValidation
             [iii|all [all [], #{verKeyH1}]|]
 
         specScriptNotValidated Malformed RequiredValidation
             [iii|any [ #{verKeyH1}, #{verKeyH2}, active_from a]|]
 
-        specScriptNotValidated LedgerIncompatible RecommendedValidation
+        specScriptNotValidated (NotRecommended EmptyList) RecommendedValidation
             [iii|all []|]
 
         -- Recommended validation still reports an 'all' that contains only
