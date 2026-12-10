@@ -9,6 +9,7 @@
 ### Security
 
 - Override the docs toolchain's transitive `websocket-driver` to `0.8.3` (with `websocket-extensions` `0.3.0`) to remediate its resource-exhaustion and uncaught-exception advisories; the current Docusaurus release still pulls the vulnerable version via `sockjs`/`faye-websocket`.
+- Override the docs toolchain's transitive `serialize-javascript` to `7.1.3`, `css-what` to `8.1.0`, and `minimatch` to `11.0.12` to remediate their published advisories; the current Docusaurus release still pulls the vulnerable versions.
 
 ## [4.2.0]  - 2026-11-27
 
