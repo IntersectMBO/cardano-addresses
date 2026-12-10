@@ -2,6 +2,7 @@
 
 ### Fixed
 
+- Serialize script lists with definite-length CBOR at every length, matching cardano-api and the ledger; previously lists of 24 or more elements used indefinite-length arrays, producing different bytes and script hashes.
 - Reject empty `RequireAllOf` subterms (`all []`) that are nested under `any` or `at_least` as `LedgerIncompatible` during required validation, preventing signature-free spending and threshold weakening. The long-standing top-level `all []` allowance at required validation is preserved; recommended validation still rejects it.
 
 ## [4.2.0]  - 2026-11-27
