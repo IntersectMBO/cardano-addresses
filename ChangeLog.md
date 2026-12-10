@@ -5,6 +5,10 @@
 - Serialize script lists with definite-length CBOR at every length, matching cardano-api and the ledger; previously lists of 24 or more elements used indefinite-length arrays, producing different bytes and script hashes.
 - Reject empty `RequireAllOf` subterms (`all []`) that are nested under `any` or `at_least` as `LedgerIncompatible` during required validation, preventing signature-free spending and threshold weakening. The long-standing top-level `all []` allowance at required validation is preserved; recommended validation still rejects it.
 
+### Security
+
+- Override the docs toolchain's transitive `websocket-driver` to `0.8.3` (with `websocket-extensions` `0.3.0`) to remediate its resource-exhaustion and uncaught-exception advisories; the current Docusaurus release still pulls the vulnerable version via `sockjs`/`faye-websocket`.
+
 ## [4.2.0]  - 2026-11-27
 
 ### Added
