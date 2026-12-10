@@ -177,15 +177,10 @@ serializeScript script =
         CBOR.encodeListLen listLen <> CBOR.encodeWord ctrIndex
 
     encodeFoldable :: (Foldable f) => (a -> CBOR.Encoding) -> f a -> CBOR.Encoding
-    encodeFoldable encode' xs = wrapArray len contents
+    encodeFoldable encode' xs = CBOR.encodeListLen len <> contents
       where
         (len, contents) = foldl' go (0, mempty) xs
         go (!l, !enc) next = (l + 1, enc <> encode' next)
-
-        wrapArray :: Word -> CBOR.Encoding -> CBOR.Encoding
-        wrapArray len' contents'
-            | len' <= 23 = CBOR.encodeListLen len' <> contents'
-            | otherwise  = CBOR.encodeListLenIndef <> contents' <> CBOR.encodeBreak
 
 -- | Represents the cosigner of the script, ie., party that co-shares the script.
 --

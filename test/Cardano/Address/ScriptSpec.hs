@@ -22,6 +22,7 @@ import Cardano.Address.Derivation
     , Index
     , XPrv
     , XPub
+    , hashCredential
     , indexFromWord32
     , toXPub
     , xpubFromBytes
@@ -68,7 +69,8 @@ import Numeric.Natural
 import Test.Arbitrary
     ()
 import Test.Hspec
-    ( Spec
+    ( Expectation
+    , Spec
     , describe
     , expectationFailure
     , it
@@ -95,6 +97,8 @@ import Test.QuickCheck
 
 import qualified Cardano.Address.Style.Shared as Shared
 import qualified Cardano.Address.Style.Shelley as Shelley
+import qualified Cardano.Codec.Cbor as CBOR
+import qualified Codec.CBOR.Encoding as CBOR
 import qualified Data.Aeson as Json
 import qualified Data.ByteString as BS
 import qualified Data.List as L
@@ -305,6 +309,39 @@ spec = do
             checkCBORandScriptHash script
                 "008202828200581c052f7b12e4009db952a49f39e6661ba10c95687787c146a4306b7f0282018282041913898205191771"
                 "8b3cafc36a32bffd3d3c62c502957d69609a8c4a2f42ba68034253a2"
+
+    -- The ledger and cardano-api's Api.serialiseToCBOR encode native script
+    -- lists with definite lengths at every size. serializeScript used to switch
+    -- to indefinite-length arrays above 23 elements, yielding different bytes
+    -- and therefore a different script hash.
+    describe "serializeScript - definite-length lists match ledger/cardano-api" $ do
+        let keyHashBytes = case verKeyHash1 of
+                RequireSignatureOf (KeyHash _ bytes) -> bytes
+                _ -> error "test precondition: verKeyHash1 is a signature script"
+        let signatureEncoding =
+                CBOR.encodeListLen 2 <> CBOR.encodeWord 0 <> CBOR.encodeBytes keyHashBytes
+        let expectedSerialization n =
+                "\00" <> CBOR.toStrictByteString
+                    ( CBOR.encodeListLen 2
+                   <> CBOR.encodeWord 1
+                   <> CBOR.encodeListLen (fromIntegral (n :: Int))
+                   <> mconcat (replicate n signatureEncoding)
+                    )
+        let check n = do
+                let script = RequireAllOf (replicate n verKeyHash1)
+                    expected = expectedSerialization n
+                serializeScript script `shouldBe` expected
+                toScriptHash script `shouldBe` ScriptHash (hashCredential expected)
+
+        it "uses definite-length arrays for 23 elements" $ do
+            check 23 :: Expectation
+            BS.take 4 (serializeScript (RequireAllOf (replicate 23 verKeyHash1)))
+                `shouldBe` BS.pack [0x00, 0x82, 0x01, 0x97]
+
+        it "uses definite-length arrays for 24 elements" $ do
+            check 24 :: Expectation
+            BS.take 5 (serializeScript (RequireAllOf (replicate 24 verKeyHash1)))
+                `shouldBe` BS.pack [0x00, 0x82, 0x01, 0x98, 0x18]
 
     describe "validateScript - expectations for RequiredValidation" $ do
         it "incorrect RequireSignatureOf" $ do
