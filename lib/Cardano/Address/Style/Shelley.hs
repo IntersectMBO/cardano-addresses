@@ -583,8 +583,14 @@ inspectAddress
     => Maybe XPub
     -> Address
     -> m Json.Value
-inspectAddress mRootPub addr = either throwM (pure . toJSON) $
-    eitherInspectAddress mRootPub addr
+inspectAddress mRootPub addr = either throwM (pure . withPayloadType) $
+    eitherInspectAddressWithType mRootPub addr
+  where
+    withPayloadType (Nothing, inspected) = toJSON inspected
+    withPayloadType (Just addrType, inspected) = case toJSON inspected of
+        Json.Object props ->
+            Json.Object (("byron_address_type" .= addrType) <> props)
+        otherValue -> otherValue -- not expected to happen
 
 -- | Determines whether an 'Address' is a valid address for the Cardano Shelley
 -- era. Shelley format addresses, as well as old-style Byron and Icarus
@@ -598,17 +604,34 @@ eitherInspectAddress
     :: Maybe XPub
     -> Address
     -> Either ErrInspectAddress InspectAddress
-eitherInspectAddress mRootPub addr = unpackAddress addr >>= parseInfo
+eitherInspectAddress mRootPub addr =
+    snd <$> eitherInspectAddressWithType mRootPub addr
+
+-- | Like 'eitherInspectAddress', but also returns the Byron or Icarus payload
+-- address type, when applicable.
+--
+-- @since 4.2.1
+eitherInspectAddressWithType
+    :: Maybe XPub
+    -> Address
+    -> Either ErrInspectAddress (Maybe Word8, InspectAddress)
+eitherInspectAddressWithType mRootPub addr = unpackAddress addr >>= parseInfo
   where
-    parseInfo :: AddressParts -> Either ErrInspectAddress InspectAddress
+    parseInfo
+        :: AddressParts
+        -> Either ErrInspectAddress (Maybe Word8, InspectAddress)
     parseInfo parts = case addrType parts of
         -- 1000: byron address
         0b10000000 ->
-            (bimap ErrIcarus InspectAddressIcarus (Icarus.eitherInspectAddress addr))
+            (bimap ErrIcarus toIcarus (Icarus.eitherInspectAddressWithType addr))
             `orElse`
-            (bimap ErrByron InspectAddressByron (Byron.eitherInspectAddress mRootPub addr))
+            (bimap ErrByron toByron (Byron.eitherInspectAddressWithType mRootPub addr))
         -- Anything else: shelley address
-        _ -> bimap ErrShelley InspectAddressShelley (parseAddressInfoShelley parts)
+        _ -> bimap ErrShelley toShelley (parseAddressInfoShelley parts)
+
+    toIcarus (addrType, info) = (Just addrType, InspectAddressIcarus info)
+    toByron (addrType, info) = (Just addrType, InspectAddressByron info)
+    toShelley info = (Nothing, InspectAddressShelley info)
 
 -- | Returns either details about the 'Address', or
 -- 'ErrInspectAddressOnlyShelley' if it's not a valid Shelley address.

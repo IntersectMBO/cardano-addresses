@@ -2,6 +2,7 @@
 
 ### Fixed
 
+- `address inspect` now validates the Byron/Icarus payload address type, rejecting the legacy script type (`1`) and unknown types like the ledger does, and checks that the address root is 28 bytes. Byron and Icarus output also includes the payload type as `byron_address_type` (`0` for verification keys, `2` for redeem keys), while the existing `address_type`/`address_type_name` output is unchanged.
 - Serialize script lists with definite-length CBOR at every length, matching cardano-api and the ledger; previously lists of 24 or more elements used indefinite-length arrays, producing different bytes and script hashes.
 - Reject empty `RequireAllOf` subterms (`all []`) that are nested under `any` or `at_least` as `LedgerIncompatible` during required validation, preventing signature-free spending and threshold weakening. The long-standing top-level `all []` allowance at required validation is preserved; recommended validation still rejects it.
 

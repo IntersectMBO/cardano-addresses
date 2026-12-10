@@ -41,6 +41,11 @@
       "type": "string",
       "enum": ["base", "pointer", "enterprise", "reward", "byron", "icarus", "unknown"]
     },
+    "byron_address_type": {
+      "description": "The address type encoded in a Byron or Icarus payload: 0 = verification key, 2 = redeem key. Only for 'Icarus' and 'Byron' styles.",
+      "type": "integer",
+      "enum": [0, 2]
+    },
     "network_name": {
       "description": "A human-readable name for the network. Can only be null for 'Icarus' and 'Byron' styles.",
       "type": ["string", "null"]

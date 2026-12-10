@@ -757,6 +757,10 @@ human-readable `address_type_name` (`base`, `pointer`, `enterprise`, `reward`,
 `byron` or `icarus`) and a `network_name`. `network_name` is `mainnet` or
 `testnet` for Shelley addresses, the well-known network keyword for Byron and
 Icarus addresses, and `null` when the address carries no network tag.
+Byron and Icarus addresses also include `byron_address_type`, the type encoded
+in the address payload: `0` for verification keys and `2` for redeem keys.
+The legacy script type (`1`) and unknown types are rejected, matching the
+ledger's decoding.
 
 
 

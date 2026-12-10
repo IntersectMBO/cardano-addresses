@@ -59,6 +59,7 @@ module Cardano.Address.Style.Icarus
     , liftXPub
 
       -- Internals
+    , eitherInspectAddressWithType
     , unsafeGenerateKeyFromHardwareLedger
     , minSeedLengthBytes
     ) where
@@ -83,6 +84,7 @@ import Cardano.Address.Derivation
     , Index (..)
     , XPrv
     , XPub
+    , credentialHashSize
     , deriveXPrv
     , deriveXPub
     , generateNew
@@ -109,6 +111,8 @@ import Control.Exception
     ( Exception, displayException )
 import Control.Exception.Base
     ( assert )
+import Control.Monad
+    ( when )
 import Control.Monad.Catch
     ( MonadThrow, throwM )
 import Data.Aeson
@@ -446,7 +450,9 @@ inspectIcarusAddress = inspectAddress
 -- 'ErrInspectAddress' if the address isn't an icarus address.
 -- @since 2.0.0
 inspectAddress :: MonadThrow m => Address -> m Json.Value
-inspectAddress = either throwM (pure . toJSON) . eitherInspectAddress
+inspectAddress = either throwM (pure . withPayloadType) . eitherInspectAddressWithType
+  where
+    withPayloadType (addrType, info) = addPayloadType addrType (toJSON info)
 
 -- | Determines whether an 'Address' is an Icarus address.
 --
@@ -455,28 +461,56 @@ inspectAddress = either throwM (pure . toJSON) . eitherInspectAddress
 --
 -- @since 3.4.0
 eitherInspectAddress :: Address -> Either ErrInspectAddress AddressInfo
-eitherInspectAddress addr = do
+eitherInspectAddress addr = snd <$> eitherInspectAddressWithType addr
+
+-- | Like 'eitherInspectAddress', but also returns the address type encoded in
+-- the Icarus payload (0 for verification keys, 2 for redeem keys).
+--
+-- @since 4.2.1
+eitherInspectAddressWithType
+    :: Address
+    -> Either ErrInspectAddress (Word8, AddressInfo)
+eitherInspectAddressWithType addr = do
     payload <- first DeserialiseError $
         CBOR.deserialiseCbor CBOR.decodeAddressPayload $
         unAddress addr
     ntwrk <- bimap DeserialiseError (fmap NetworkTag) $
         CBOR.deserialiseCbor CBOR.decodeProtocolMagicAttr payload
-    (root, attrs) <- first DeserialiseError $
+    (root, attrs, addrType) <- first DeserialiseError $
         CBOR.deserialiseCbor decodePayload payload
     if (elem 1 $ fst <$> attrs)
         then Left UnexpectedDerivationPath
-        else Right AddressInfo
+        else Right (addrType, AddressInfo
             { infoAddressRoot = root
             , infoNetworkTag = ntwrk
-            }
+            })
   where
-    decodePayload :: forall s. CBOR.Decoder s (ByteString, [(Word8, ByteString)])
+    decodePayload
+        :: forall s. CBOR.Decoder s (ByteString, [(Word8, ByteString)], Word8)
     decodePayload = do
         _ <- CBOR.decodeListLenCanonicalOf 3
         root <- CBOR.decodeBytes
+        when (BS.length root /= credentialHashSize) $
+            fail $ mconcat
+                [ "invalid Icarus address root length: expected "
+                , show credentialHashSize
+                , " bytes, got "
+                , show (BS.length root)
+                ]
         attrs <- CBOR.decodeAllAttributes
-        _ <- CBOR.decodeWord8
-        pure (root, attrs)
+        addrType <- CBOR.decodeWord8
+        when (addrType /= 0 && addrType /= 2) $
+            fail $ mconcat
+                [ "unsupported Icarus address type: "
+                , show addrType
+                ]
+        pure (root, attrs, addrType)
+
+addPayloadType :: Word8 -> Json.Value -> Json.Value
+addPayloadType addrType = \case
+    Json.Object props ->
+        Json.Object (("byron_address_type" .= addrType) <> props)
+    other -> other
 
 -- | The result of 'eitherInspectAddress' for Icarus addresses.
 --
