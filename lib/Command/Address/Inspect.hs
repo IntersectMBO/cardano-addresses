@@ -21,13 +21,15 @@ import Prelude hiding
     ( mod )
 
 import Cardano.Address
-    ( Address, unsafeMkAddress )
+    ( unsafeMkAddress )
 import Cardano.Address.Derivation
     ( XPub )
 import Control.Applicative
     ( optional )
 import Control.Exception
-    ( displayException )
+    ( displayException, try )
+import Data.Aeson
+    ( Value )
 import Data.Text
     ( Text )
 import Fmt
@@ -91,9 +93,8 @@ mod liftCmd = command "inspect" $
 run :: Cmd -> IO ()
 run Inspect{rootPublicKey} = do
     bytes <- hGetBytes stdin
-    case inspect (unsafeMkAddress bytes) of
+    result <- try (Shelley.inspectAddress rootPublicKey (unsafeMkAddress bytes))
+        :: IO (Either Shelley.ErrInspectAddress Value)
+    case result of
       Right json -> BL8.hPutStrLn stdout (Json.encodePretty json)
       Left  e    -> die $ format "Error: {}" (displayException e)
-  where
-    inspect :: Address -> Either Shelley.ErrInspectAddress Shelley.InspectAddress
-    inspect = Shelley.eitherInspectAddress rootPublicKey

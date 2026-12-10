@@ -8,6 +8,10 @@ module Command.Address.InspectSpec
 
 import Prelude
 
+import Cardano.Address.Crypto
+    ( crc32 )
+import Cardano.Codec.Cbor
+    ( encodeBytes, toStrictByteString )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..), encode )
 import Control.Monad
@@ -16,6 +20,8 @@ import Data.ByteString
     ( ByteString )
 import Data.Text.Encoding
     ( decodeLatin1 )
+import Data.Word
+    ( Word8 )
 import Test.Arbitrary
     ( unsafeFromHex )
 import Test.Hspec
@@ -30,6 +36,7 @@ import Test.Hspec
 import Test.Utils
     ( SchemaRef, cli, describeCmd, validateJSON )
 
+import qualified Codec.CBOR.Encoding as CBOR
 import qualified Data.Aeson as Json
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy.Char8 as BL8
@@ -37,11 +44,11 @@ import qualified Data.Text as T
 
 spec :: Spec
 spec = describeCmd [ "address", "inspect" ] $ do
-    specInspectAddress ["Byron", "none", "\"address_type\": 8", "\"address_type_name\": \"byron\""] []
+    specInspectAddress ["Byron", "none", "\"address_type\": 8", "\"address_type_name\": \"byron\"", "\"byron_address_type\": 0"] []
         "37btjrVyb4KEgoGCHJ7XFaJRLBRiVuvcrQWPpp4HeaxdTxhKwQjXHNKL4\
         \3NhXaQNa862BmxSFXZFKqPqbxRc3kCUeTRMwjJevFeCKokBG7A7num5Wh"
 
-    specInspectAddress ["Byron", "address_index", "account_index", "\"address_type\": 8"]
+    specInspectAddress ["Byron", "address_index", "account_index", "\"address_type\": 8", "\"byron_address_type\": 0"]
         [ "--root"
         , "root_xvk18amv7cs8kj0mxpk0l3vk2w6g22vyf7y5texr9huevqg9kd3dav\
           \gv5j52xrfcf90kxx2zdrrl826pzc2kptgwegzzzpfgddwqkrk2gpclvvx76"
@@ -49,7 +56,7 @@ spec = describeCmd [ "address", "inspect" ] $ do
         "DdzFFzCqrht5csm2GKhnVrjzKpVHHQFNXUDhAFDyLWVY5w8ZsJRP2uhwZ\
         \q2CEAVzDZXYXa4GvggqYEegQsdKAKikFfrrCoHheLH2Jskr"
 
-    specInspectAddress ["Icarus", "none", "\"address_type\": 8", "\"address_type_name\": \"icarus\"", "\"network_name\": null"] []
+    specInspectAddress ["Icarus", "none", "\"address_type\": 8", "\"address_type_name\": \"icarus\"", "\"network_name\": null", "\"byron_address_type\": 0"] []
         "Ae2tdPwUPEYz6ExfbWubiXPB6daUuhJxikMEb4eXRp5oKZBKZwrbJ2k7EZe"
 
     specInspectAddress ["Shelley", "none", "\"address_type\": 6", "\"address_type_name\": \"enterprise\""] []
@@ -186,11 +193,33 @@ spec = describeCmd [ "address", "inspect" ] $ do
 
     -- CVE-2025-XXXX regression controls:
     -- Valid legacy addresses must inspect successfully.
-    specInspectAddress ["Icarus", "none", "\"address_type\": 8"] []
+    specInspectAddress ["Icarus", "none", "\"address_type\": 8", "\"byron_address_type\": 0"] []
         "Ae2tdPwUPEYz6ExfbWubiXPB6daUuhJxikMEb4eXRp5oKZBKZwrbJ2k7EZe"
 
-    specInspectAddress ["Byron", "none", "\"address_type\": 8"] []
+    specInspectAddress ["Byron", "none", "\"address_type\": 8", "\"byron_address_type\": 0"] []
         "DdzFFzCqrht5csm2GKhnVrjzKpVHHQFNXUDhAFDyLWVY5w8ZsJRP2uhwZq2CEAVzDZXYXa4GvggqYEegQsdKAKikFfrrCoHheLH2Jskr"
+
+    -- A redeem address (payload type 2) is a valid Icarus-style address and
+    -- must surface the payload type without changing the legacy address_type.
+    specInspectAddress
+        [ "Icarus", "none"
+        , "\"address_type\": 8"
+        , "\"address_type_name\": \"icarus\""
+        , "\"byron_address_type\": 2"
+        ]
+        []
+        (craftedByronAddress (BS.replicate 28 0xab) 2)
+
+    -- The legacy script type and unknown payload types are rejected, matching
+    -- the ledger's AddrSpendingData decoding.
+    specInspectInvalid "unsupported Byron address type: 1" []
+        (craftedByronAddress (BS.replicate 28 0xab) 1)
+    specInspectInvalid "unsupported Byron address type: 3" []
+        (craftedByronAddress (BS.replicate 28 0xab) 3)
+
+    -- The address root must be a 28-byte digest.
+    specInspectInvalid "invalid Byron address root length: expected 28 bytes, got 27" []
+        (craftedByronAddress (BS.replicate 27 0xab) 0)
 
     -- Mutated addresses with trailing bytes must be rejected.
     specInspectInvalid "Leftovers when decoding CBOR" []
@@ -201,7 +230,7 @@ spec = describeCmd [ "address", "inspect" ] $ do
 
     -- Byron address whose wrapper carries the required CBOR tag 24: must
     -- inspect successfully.
-    specInspectAddress ["Byron", "none", "\"address_type\": 8"] []
+    specInspectAddress ["Byron", "none", "\"address_type\": 8", "\"byron_address_type\": 0"] []
         (byronAddrWithWrapperTag "\xd8\x18")
 
     -- Keeping the payload and CRC valid but using tag 25 instead of tag 24
@@ -212,6 +241,24 @@ spec = describeCmd [ "address", "inspect" ] $ do
     -- Same check with a tag encoded on a single byte (tag 23, @d7@).
     specInspectInvalid "unexpected CBOR tag" []
         (byronAddrWithWrapperTag "\xd7")
+
+-- | Build a Byron-style address from an arbitrary payload root and payload
+-- address type, with an empty attributes map.
+craftedByronAddress :: ByteString -> Word8 -> String
+craftedByronAddress root addrType = T.unpack $ decodeLatin1 $ encode EBase58 $
+    toStrictByteString $ mconcat
+        [ CBOR.encodeListLen 2
+        , CBOR.encodeTag 24
+        , encodeBytes payload
+        , CBOR.encodeWord32 (crc32 payload)
+        ]
+  where
+    payload = toStrictByteString $ mconcat
+        [ CBOR.encodeListLen 3
+        , encodeBytes root
+        , CBOR.encodeMapLen 0
+        , CBOR.encodeWord8 addrType
+        ]
 
 specInspectAddress :: [String] -> [String] -> String -> SpecWith ()
 specInspectAddress mustHave args addr = it addr $ do

@@ -62,6 +62,7 @@ module Cardano.Address.Style.Byron
     , liftXPub
 
       -- Internals
+    , eitherInspectAddressWithType
     , minSeedLengthBytes
     ) where
 
@@ -84,6 +85,7 @@ import Cardano.Address.Derivation
     , Index (..)
     , XPrv
     , XPub
+    , credentialHashSize
     , deriveXPrv
     , generate
     , toXPub
@@ -101,6 +103,8 @@ import Control.Exception
     ( Exception, displayException )
 import Control.Exception.Base
     ( assert )
+import Control.Monad
+    ( when )
 import Control.Monad.Catch
     ( MonadThrow, throwM )
 import Data.Aeson
@@ -124,6 +128,7 @@ import qualified Cardano.Codec.Cbor as CBOR
 import qualified Codec.CBOR.Decoding as CBOR
 import qualified Data.Aeson as Json
 import qualified Data.ByteArray as BA
+import qualified Data.ByteString as BS
 import qualified Data.Text.Encoding as T
 
 -- $overview
@@ -366,8 +371,10 @@ inspectByronAddress = inspectAddress
 --
 -- @since 3.0.0
 inspectAddress :: forall m. MonadThrow m => Maybe XPub -> Address -> m Json.Value
-inspectAddress mRootPub addr = either throwM (pure . toJSON) $
-    eitherInspectAddress mRootPub addr
+inspectAddress mRootPub addr = either throwM (pure . withPayloadType) $
+    eitherInspectAddressWithType mRootPub addr
+  where
+    withPayloadType (addrType, info) = addPayloadType addrType (toJSON info)
 
 -- | Determines whether an 'Address' is a Byron address.
 --
@@ -376,11 +383,21 @@ inspectAddress mRootPub addr = either throwM (pure . toJSON) $
 --
 -- @since 3.4.0
 eitherInspectAddress :: Maybe XPub -> Address -> Either ErrInspectAddress AddressInfo
-eitherInspectAddress mRootPub addr = do
+eitherInspectAddress mRootPub addr = snd <$> eitherInspectAddressWithType mRootPub addr
+
+-- | Like 'eitherInspectAddress', but also returns the address type encoded in
+-- the Byron payload (0 for verification keys, 2 for redeem keys).
+--
+-- @since 4.2.1
+eitherInspectAddressWithType
+    :: Maybe XPub
+    -> Address
+    -> Either ErrInspectAddress (Word8, AddressInfo)
+eitherInspectAddressWithType mRootPub addr = do
     payload <- first DeserialiseError $
         CBOR.deserialiseCbor CBOR.decodeAddressPayload bytes
 
-    (root, attrs) <- first DeserialiseError $
+    (root, attrs, addrType) <- first DeserialiseError $
         CBOR.deserialiseCbor decodePayload payload
 
     path <- do
@@ -393,22 +410,35 @@ eitherInspectAddress mRootPub addr = do
     ntwrk <- bimap DeserialiseError (fmap NetworkTag) $
         CBOR.deserialiseCbor CBOR.decodeProtocolMagicAttr payload
 
-    pure AddressInfo
+    pure (addrType, AddressInfo
         { infoAddressRoot = root
         , infoPayload = path
         , infoNetworkTag = ntwrk
-        }
+        })
   where
     bytes :: ByteString
     bytes = unAddress addr
 
-    decodePayload :: forall s. CBOR.Decoder s (ByteString, [(Word8, ByteString)])
+    decodePayload
+        :: forall s. CBOR.Decoder s (ByteString, [(Word8, ByteString)], Word8)
     decodePayload = do
         _ <- CBOR.decodeListLenCanonicalOf 3
         root <- CBOR.decodeBytes
+        when (BS.length root /= credentialHashSize) $
+            fail $ mconcat
+                [ "invalid Byron address root length: expected "
+                , show credentialHashSize
+                , " bytes, got "
+                , show (BS.length root)
+                ]
         attrs <- CBOR.decodeAllAttributes
-        _ <- CBOR.decodeWord8
-        pure (root, attrs)
+        addrType <- CBOR.decodeWord8
+        when (addrType /= 0 && addrType /= 2) $
+            fail $ mconcat
+                [ "unsupported Byron address type: "
+                , show addrType
+                ]
+        pure (root, attrs, addrType)
 
     decryptPath :: (Word8, ByteString) -> XPub -> Either ErrInspectAddress PayloadInfo
     decryptPath attr rootPub = do
@@ -418,6 +448,12 @@ eitherInspectAddress mRootPub addr = do
         case path of
             Nothing -> Left FailedToDecryptPath
             Just (accountIndex, addressIndex) -> Right PayloadDerivationPath{..}
+
+addPayloadType :: Word8 -> Json.Value -> Json.Value
+addPayloadType addrType = \case
+    Json.Object props ->
+        Json.Object (("byron_address_type" .= addrType) <> props)
+    other -> other
 
 -- | The result of 'eitherInspectAddress' for Byron addresses.
 --
