@@ -52,8 +52,11 @@ package ram
   ghc-options: -optc-D_WASI_EMULATED_MMAN -optl-lwasi-emulated-mman
   hsc2hs-options: --cflag=-D_WASI_EMULATED_MMAN --lflag=-lwasi-emulated-mman
 
+-- crypton's cabal file forces `cc-options: -std=gnu99`, but GHC 9.12's RTS
+-- headers (Stg.h) require C11. Append -optc-std=gnu11 after crypton's own
+-- flags (project ghc-options are emitted last, so this wins).
 package crypton
-  ghc-options: -optc-D_WASI_EMULATED_MMAN -optc-DARGON2_NO_THREADS -optl-lwasi-emulated-mman
+  ghc-options: -optc-D_WASI_EMULATED_MMAN -optc-DARGON2_NO_THREADS -optc-std=gnu11 -optl-lwasi-emulated-mman
 
 -- formatting's double-conversion dep uses C++ with arch detection
 package formatting

@@ -24,35 +24,58 @@ jobs:
 
     - uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
 
-    - name: Configure nix
+    # Caching strategy:
+    #  * `wasm-deps-build` compiles every dependency (including the expensive
+    #    cborg/ram) from cabal metadata only, so its output is reusable across
+    #    source changes. It is stored in the Actions cache (~1.4 GiB).
+    #  * The prebuilt toolchain (~4.5 GiB) is too large to cache, so it is
+    #    fetched on every run. On a cache hit, realizing the dependency
+    #    derivation's build inputs below also pulls in the toolchain and the
+    #    small nixpkgs build tools, making the imported output usable.
+
+    - name: Compute dependency cache key
+      id: deps-key
       run: |
-        mkdir -p ~/.config/nix
-        echo "extra-substituters = https://cache.iog.io" >> ~/.config/nix/nix.conf
-        echo "extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=" >> ~/.config/nix/nix.conf
+        drv=$(nix eval --raw .#wasm-deps-build.drvPath --accept-flake-config)
+        echo "key=wasm-deps-$(basename "$drv")" >> "$GITHUB_OUTPUT"
+
+    - name: Restore compiled WASM dependencies
+      id: deps-cache
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/wasm-deps-cache
+        key: ${{ steps.deps-key.outputs.key }}
+
+    - name: Import cached WASM dependencies
+      if: steps.deps-cache.outputs.cache-hit == 'true'
+      run: |
+        nix copy --from "file://$RUNNER_TEMP/wasm-deps-cache" \
+          --no-check-sigs --no-recursive \
+          "$(nix eval --raw .#wasm-deps-build.outPath --accept-flake-config)"
+        # The output references the toolchain and the build tools used to
+        # produce it, which are not part of the cache entry. Realize the
+        # derivation's build inputs (fetches the toolchain and the few
+        # non-substitutable FODs, substitutes the rest) so the imported output
+        # is complete and `wasm-deps-build` is not rebuilt below.
+        drv=$(nix eval --raw .#wasm-deps-build.drvPath --accept-flake-config)
+        nix-store --realise $(nix-store -q --references "$drv")
+
+    - name: Build WASM dependencies
+      run: nix build .#wasm-deps-build --accept-flake-config
+
+    - name: Save compiled WASM dependencies
+      if: steps.deps-cache.outputs.cache-hit != 'true'
+      run: |
+        nix copy --to "file://$RUNNER_TEMP/wasm-deps-cache" \
+          --no-recursive \
+          "$(nix eval --raw .#wasm-deps-build.outPath --accept-flake-config)"
 
     - name: Build WASM binary
       run: |
         nix build .#wasm --accept-flake-config
         echo "=== Result ==="
         ls -la result
-        TARGET=$(readlink -f result)
-        echo "=== Target: $TARGET ==="
-        ls -la "$TARGET/"
-        # The binary is likely in TARGET/bin/
-        if [ -f "$TARGET/bin/cardano-addresses-wasm" ]; then
-          cp "$TARGET/bin/cardano-addresses-wasm" inspect-address.wasm
-        elif [ -f "$TARGET/cardano-addresses-wasm" ]; then
-          cp "$TARGET/cardano-addresses-wasm" inspect-address.wasm
-        else
-          # Search for it
-          BINARY=$(find "$TARGET" -type f -name "*cardano-addresses*" 2>/dev/null | head -1)
-          if [ -n "$BINARY" ]; then
-            cp "$BINARY" inspect-address.wasm
-          else
-            echo "ERROR: WASM binary not found in $TARGET"
-            exit 1
-          fi
-        fi
+        cp -L result/cardano-addresses.wasm inspect-address.wasm
         ls -lh inspect-address.wasm
 
     - name: Test WASM binary with wasmtime
