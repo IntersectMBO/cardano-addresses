@@ -49,9 +49,7 @@ jobs:
     - name: Import cached WASM dependencies
       if: steps.deps-cache.outputs.cache-hit == 'true'
       run: |
-        nix copy --from "file://$RUNNER_TEMP/wasm-deps-cache" \
-          --no-check-sigs --no-recursive \
-          "$(nix eval --raw .#wasm-deps-build.outPath --accept-flake-config)"
+        nix-store --import < "$RUNNER_TEMP/wasm-deps-cache/wasm-deps-build.nar"
         # The output references the toolchain and the build tools used to
         # produce it, which are not part of the cache entry. Realize the
         # derivation's build inputs (fetches the toolchain and the few
@@ -66,9 +64,9 @@ jobs:
     - name: Save compiled WASM dependencies
       if: steps.deps-cache.outputs.cache-hit != 'true'
       run: |
-        nix copy --to "file://$RUNNER_TEMP/wasm-deps-cache" \
-          --no-recursive \
-          "$(nix eval --raw .#wasm-deps-build.outPath --accept-flake-config)"
+        mkdir -p "$RUNNER_TEMP/wasm-deps-cache"
+        nix-store --export "$(nix eval --raw .#wasm-deps-build.outPath --accept-flake-config)" \
+          > "$RUNNER_TEMP/wasm-deps-cache/wasm-deps-build.nar"
 
     - name: Build WASM binary
       run: |
