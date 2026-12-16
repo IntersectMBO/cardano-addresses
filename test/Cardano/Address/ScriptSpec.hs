@@ -716,6 +716,38 @@ spec = do
                     ]
             validateScript RecommendedValidation script `shouldBe` Left (NotRecommended RedundantTimelocks)
 
+        -- Validity intervals are half-open: [active_from, active_until). An
+        -- empty intersection permanently locks the script, so recommended
+        -- validation must reject it, including equal boundaries, contradictory
+        -- timelocks hidden in a nested 'all', and active_until 0.
+        it "timelock trap - equal boundaries" $ do
+            let script = RequireAllOf [verKeyHash1, ActiveFromSlot 100, ActiveUntilSlot 100]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "timelock trap - reversed boundaries" $ do
+            let script = RequireAllOf [verKeyHash1, ActiveFromSlot 150, ActiveUntilSlot 100]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "timelock trap - nested all" $ do
+            let script = RequireAllOf [RequireAllOf [verKeyHash1, ActiveFromSlot 150], ActiveUntilSlot 100]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "timelock trap - active_until 0" $ do
+            let script = RequireAllOf [verKeyHash1, ActiveUntilSlot 0]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "timelock trap - active_from maxBound" $ do
+            let script = RequireAllOf [verKeyHash1, ActiveFromSlot (fromIntegral (maxBound @Word64))]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "non-empty timelock interval is accepted" $ do
+            let script = RequireAllOf [verKeyHash1, ActiveFromSlot 100, ActiveUntilSlot 101]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
+        it "non-empty nested timelock interval is accepted" $ do
+            let script = RequireAllOf [RequireAllOf [verKeyHash1, ActiveFromSlot 100], ActiveUntilSlot 101]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
         it "content in RequireAllOf - 1" $ do
             let script = RequireAllOf [verKeyHash1]
             validateScript RecommendedValidation script `shouldBe` Right ()
@@ -872,8 +904,20 @@ spec = do
             validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended RedundantTimelocks)
 
         it "valid timelocks" $ do
-            let scriptTemplate = ScriptTemplate cosigners' (RequireAllOf [cosigner0, cosigner1, cosigner2 ,cosigner3, ActiveFromSlot 11, ActiveUntilSlot 11])
+            let scriptTemplate = ScriptTemplate cosigners' (RequireAllOf [cosigner0, cosigner1, cosigner2 ,cosigner3, ActiveFromSlot 11, ActiveUntilSlot 12])
             validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Right ()
+
+        it "timelock trap - equal boundaries" $ do
+            let scriptTemplate = ScriptTemplate cosigners' (RequireAllOf [cosigner0, cosigner1, cosigner2, cosigner3, ActiveFromSlot 11, ActiveUntilSlot 11])
+            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended TimelockTrap)
+
+        it "timelock trap - nested all" $ do
+            let scriptTemplate = ScriptTemplate cosigners' (RequireAllOf [RequireAllOf [cosigner0, cosigner1, cosigner2, cosigner3, ActiveFromSlot 150], ActiveUntilSlot 100])
+            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended TimelockTrap)
+
+        it "timelock trap - active_until 0" $ do
+            let scriptTemplate = ScriptTemplate cosigners' (RequireAllOf [cosigner0, cosigner1, cosigner2, cosigner3, ActiveUntilSlot 0])
+            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended TimelockTrap)
 
         it "valid timelocks when using all 1" $ do
             let scriptTemplate = ScriptTemplate cosigners' (RequireSomeOf 1
@@ -884,14 +928,14 @@ spec = do
                     ])
             validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Right ()
 
-        it "valid timelocks when using all 2" $ do
+        it "timelock trap - equal boundaries in nested all" $ do
             let scriptTemplate = ScriptTemplate cosigners' (RequireSomeOf 1
                     [ cosigner1
                     , RequireAnyOf [ cosigner2
                                    , RequireAllOf [cosigner0, cosigner1, cosigner2 ,cosigner3, ActiveFromSlot 21, ActiveUntilSlot 21]
                                    ]
                     ])
-            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Right ()
+            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended TimelockTrap)
 
         it "invalid timelocks when using all" $ do
             let scriptTemplate = ScriptTemplate cosigners' (RequireSomeOf 1
@@ -1114,6 +1158,22 @@ spec = do
                                    ]
                     ]
             validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended RedundantTimelocks)
+
+        it "timelock trap - equal boundaries" $ do
+            let script = RequireAllOf [cosigner1, ActiveFromSlot 100, ActiveUntilSlot 100]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "timelock trap - nested all" $ do
+            let script = RequireAllOf [RequireAllOf [cosigner1, ActiveFromSlot 150], ActiveUntilSlot 100]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "timelock trap - active_until 0" $ do
+            let script = RequireAllOf [cosigner1, ActiveUntilSlot 0]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended TimelockTrap)
+
+        it "non-empty timelock interval is accepted" $ do
+            let script = RequireAllOf [cosigner1, ActiveFromSlot 100, ActiveUntilSlot 101]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Right ()
 
         it "content in RequireAllOf - 1" $ do
             let script = RequireAllOf [cosigner0]
