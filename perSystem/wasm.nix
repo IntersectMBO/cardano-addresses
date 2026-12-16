@@ -2,32 +2,24 @@
   perSystem = { pkgs, system, lib, ... }:
     lib.optionalAttrs (system == "x86_64-linux") (
       let
-        wasmProject = pkgs.haskell-nix.cabalProject' {
+        # Build with the prebuilt GHC WASM toolchain from ghc-wasm-meta
+        # instead of haskell.nix's projectCross.wasi32. The latter builds
+        # GHC, LLVM, clang and hadrian from source (multiple hours) because
+        # no matching WASI cross toolchain is cached for our pinned
+        # haskell.nix/nixpkgs, which made this job hit the 6h CI limit.
+        wasmBuild = import ../nix/wasm.nix {
+          inherit pkgs;
+          ghcWasmToolchain = inputs.ghc-wasm-meta.packages.${system}.all_9_12;
           src = ./..;
-          cabalProjectFileName = "cabal-wasm.project";
-          name = "cardano-addresses-wasm";
-          compiler-nix-name = "ghc9123";
-
-          inputMap = {
-            "https://chap.intersectmbo.org/" = inputs.CHaP;
-          };
-
-          modules = [{
-            packages.ram.components.library.configureFlags = [
-              "--hsc2hs-option=--cflag=-D_WASI_EMULATED_MMAN"
-              "--hsc2hs-option=--lflag=-lwasi-emulated-mman"
-            ];
-            packages.crypton.components.library.ghcOptions = [
-              "-optc-D_WASI_EMULATED_MMAN"
-              "-optc-DARGON2_NO_THREADS"
-              "-optl-lwasi-emulated-mman"
-            ];
-          }];
+          dependenciesHash = "sha256-3uZmj6JHYH9B20X897xxIaWga92EAaSKmdeQmVQ2GLw=";
         };
       in
       {
-        packages.wasm =
-          wasmProject.projectCross.wasi32.hsPkgs.cardano-addresses.components.exes.cardano-addresses-wasm;
+        packages.wasm = wasmBuild.wasm;
+        packages.wasm-deps = wasmBuild.deps;
+        packages.wasm-deps-build = wasmBuild.wasmDepsBuild;
+        packages.wasm-toolchain =
+          inputs.ghc-wasm-meta.packages.${system}.all_9_12;
       }
     );
 }
