@@ -585,18 +585,29 @@ recommendedValidation = \case
         [ActiveFromSlot s1, ActiveUntilSlot s2] -> s2 >= s1
         [ActiveUntilSlot s2, ActiveFromSlot s1] -> s2 >= s1
         _ -> True
-    -- situation where all [active_until slot1, active_from slot2]
-    -- (a) trap when slot1 < slot2 as both can never be satisfied
-    --    (0, slot1)
-    --               (slot2, +inf)
-    -- (b) acceptable when slot1 == slot2
-    --    then all satisfied at slot1
-    -- (c) acceptable when slot1 >= slot2
-    --    then all satisfied at <slot2, slot1)
-    timelockTrap xs =  case L.filter hasTimelocks xs of
-        [ActiveFromSlot s1, ActiveUntilSlot s2] -> s2 < s1
-        [ActiveUntilSlot s2, ActiveFromSlot s1] -> s2 < s1
-        _ -> False
+    -- Validity intervals are half-open: active_from s means lower >= s and
+    -- active_until s means upper <= s, with lower < upper required for the
+    -- interval to contain a slot. For an 'all', the effective interval is
+    -- [maximum active_from, minimum active_until), so it is empty when the
+    -- maximum active_from is greater than or equal to the minimum
+    -- active_until. active_until 0 and active_from maxBound are empty on
+    -- their own because no slot can satisfy lower < upper.
+    --
+    -- Only timelocks on the 'all' spine are mandatory: direct children and
+    -- children of nested 'all's. Timelocks under 'any' or 'some' are
+    -- alternatives and are validated on their own subterms instead.
+    timelockTrap xs =
+        let (froms, untils) = allSpineTimelocks xs
+        in  0 `elem` untils
+          || fromIntegral (maxBound @Word64) `elem` froms
+          || (not (null froms) && not (null untils) && maximum froms >= minimum untils)
+    allSpineTimelocks = mconcat . map childTimelocks
+      where
+        childTimelocks = \case
+            ActiveFromSlot s -> ([s], [])
+            ActiveUntilSlot s -> ([], [s])
+            RequireAllOf ys -> allSpineTimelocks ys
+            _ -> mempty
     omitTimelocks = filter (not . hasTimelocks)
 --
 -- ScriptTemplate validation
