@@ -29,9 +29,9 @@ jobs:
     #    cborg/ram) from cabal metadata only, so its output is reusable across
     #    source changes. It is stored in the Actions cache (~1.4 GiB).
     #  * The prebuilt toolchain (~4.5 GiB) is too large to cache, so it is
-    #    fetched on every run. On a cache hit, realizing the dependency
-    #    derivation's build inputs below also pulls in the toolchain and the
-    #    small nixpkgs build tools, making the imported output usable.
+    #    fetched on every run. On a cache hit, the output's references are
+    #    fetched from the binary caches before import, which also pulls in the
+    #    toolchain and the small nixpkgs build tools.
 
     - name: Compute dependency cache key
       id: deps-key
@@ -48,15 +48,26 @@ jobs:
 
     - name: Import cached WASM dependencies
       if: steps.deps-cache.outputs.cache-hit == 'true'
+      env:
+        NIX_CONFIG: |
+          extra-substituters = https://cache.iog.io
+          extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ= cache.iog.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=
       run: |
-        nix-store --import < "$RUNNER_TEMP/wasm-deps-cache/wasm-deps-build.nar"
-        # The output references the toolchain and the build tools used to
-        # produce it, which are not part of the cache entry. Realize the
-        # derivation's build inputs (fetches the toolchain and the few
-        # non-substitutable FODs, substitutes the rest) so the imported output
-        # is complete and `wasm-deps-build` is not rebuilt below.
+        # `nix-store --import` rejects a path whose references are not valid,
+        # so fetch the outputs of the derivation's build inputs (and their
+        # closures) before importing the cached output. These are all
+        # substitutable, so this does not rebuild the cached dependencies.
         drv=$(nix eval --raw .#wasm-deps-build.drvPath --accept-flake-config)
-        nix-store --realise $(nix-store -q --references "$drv")
+        mapfile -t refs < <(
+          for ref in $(nix-store -q --references "$drv"); do
+            case "$ref" in
+              *.drv) nix-store -q --outputs "$ref" ;;
+              *) printf '%s\n' "$ref" ;;
+            esac
+          done
+        )
+        nix-store --realise "${refs[@]}"
+        nix-store --import < "$RUNNER_TEMP/wasm-deps-cache/wasm-deps-build.nar"
 
     - name: Build WASM dependencies
       run: nix build .#wasm-deps-build --accept-flake-config
