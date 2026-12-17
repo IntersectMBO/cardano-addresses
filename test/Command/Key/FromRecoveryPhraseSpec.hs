@@ -99,6 +99,11 @@ spec = describeCmd [ "key", "from-recovery-phrase" ] $ do
 
     specInvalidPhrase "shelley" invalidPhrase
 
+    specFromFileWithoutPassphrase
+    specSensitiveWithoutPassphrase
+    specSilentWithoutPassphrase
+    specEmptyPassphraseWarns
+
 specGolden :: String -> [String] -> String -> SpecWith ()
 specGolden style phrase want = it ("golden " <> style) $ do
     out <-  cli [ "key", "from-recovery-phrase",  style ] (unwords phrase)
@@ -165,6 +170,57 @@ specInvalidOctetsInteractively sndfactor =
         out `shouldBe` ""
         err `shouldContain` "octet array"
         err `shouldNotContain` "Prelude.read"
+
+specFromFileWithoutPassphrase :: SpecWith ()
+specFromFileWithoutPassphrase =
+    it "fails when --from-file is used without --passphrase" $
+    withSystemTempDirectory "tmpdir" $ \dir -> do
+        filepath <- writeTempFile dir "passphrase" (unwords sndFactorPhrase)
+        (exitCode, out, err) <- cli
+            [ "key", "from-recovery-phrase", "shelley"
+            , "--from-file", filepath ]
+            (unwords defaultPhrase)
+        exitCode `shouldSatisfy` (/= ExitSuccess)
+        out `shouldBe` ""
+        err `shouldContain` "--from-file requires --passphrase"
+
+specSensitiveWithoutPassphrase :: SpecWith ()
+specSensitiveWithoutPassphrase =
+    it "fails when --sensitive is used without --passphrase" $ do
+        (exitCode, out, err) <- cli
+            [ "key", "from-recovery-phrase", "shelley"
+            , "--sensitive" ]
+            (unwords defaultPhrase)
+        exitCode `shouldSatisfy` (/= ExitSuccess)
+        out `shouldBe` ""
+        err `shouldContain` "--sensitive and --silent require --passphrase"
+
+specSilentWithoutPassphrase :: SpecWith ()
+specSilentWithoutPassphrase =
+    it "fails when --silent is used without --passphrase" $ do
+        (exitCode, out, err) <- cli
+            [ "key", "from-recovery-phrase", "shelley"
+            , "--silent" ]
+            (unwords defaultPhrase)
+        exitCode `shouldSatisfy` (/= ExitSuccess)
+        out `shouldBe` ""
+        err `shouldContain` "--sensitive and --silent require --passphrase"
+
+specEmptyPassphraseWarns :: SpecWith ()
+specEmptyPassphraseWarns =
+    it "warns on empty utf8 passphrase from file" $
+    withSystemTempDirectory "tmpdir" $ \dir -> do
+        filepath <- writeTempFile dir "passphrase" ""
+        (exitCode, out, err) <- cli
+            [ "key", "from-recovery-phrase", "shelley"
+            , "--passphrase", "from-utf8"
+            , "--from-file", filepath ]
+            (unwords defaultPhrase)
+        exitCode `shouldBe` ExitSuccess
+        out `shouldBe` "root_xsk1qz497hekfxq0ftrzjh7sl0m9vseep44mrnmk2dkzawczwy7ghfgd3yp\
+            \maem5k7lcv782p4haa4kcwmdnks4776rkgrx9zn4h8am82dagca203x7fejp4x04\
+            \ty47he9rztj2lp46fwyzz3ad2yszwadjfnv76n80u"
+        err `shouldContain` "Warning: passphrase is empty."
 
 defaultPhrase :: [String]
 defaultPhrase =

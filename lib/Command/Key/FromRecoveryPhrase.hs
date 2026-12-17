@@ -42,7 +42,7 @@ import Options.Applicative.Style
     ( Passphrase (..)
     , PassphraseInfo (..)
     , PassphraseInput (..)
-    , PassphraseInputMode
+    , PassphraseInputMode (..)
     , Style (..)
     , fileOpt
     , generateRootKey
@@ -50,8 +50,13 @@ import Options.Applicative.Style
     , passphraseInputModeOpt
     , styleArg
     )
+import Control.Monad
+    ( when )
+import qualified Data.ByteString as BS
+import System.Exit
+    ( die )
 import System.IO
-    ( stderr, stdin, stdout )
+    ( hPutStrLn, stderr, stdin, stdout )
 import System.IO.Extra
     ( hGetPassphraseBytes
     , hGetPassphraseMnemonic
@@ -98,7 +103,7 @@ mod liftCmd = command "from-recovery-phrase" $
             , prettyText "Example:"
             , indent 2 $ annotate bold $ prettyText "$ echo \"Secret Secondary Phrase\" > sndfactor.prv"
             , indent 2 $ annotate bold $ pretty $ "$ "<>progName<>" recovery-phrase generate \\"
-            , indent 2 $ annotate bold $ pretty $ "| "<>progName<>" key from-recovery-phrase Shelley --from-file \"./sndfactor.prv\""
+            , indent 2 $ annotate bold $ pretty $ "| "<>progName<>" key from-recovery-phrase Shelley --passphrase from-utf8 --from-file \"./sndfactor.prv\""
             , prettyText ""
             , indent 2 $ annotate bold $ pretty $ "$ "<>progName<>" recovery-phrase generate --size 12 > sndfactor.prv"
             , indent 2 $ annotate bold $ pretty $ "$ "<>progName<>" recovery-phrase generate \\"
@@ -118,6 +123,10 @@ run :: Cmd -> IO ()
 run FromRecoveryPhrase{style,passphraseInfo, passphraseInputMode,passphraseFromFile} = do
     (someMnemonic, passphrase) <- case passphraseInfo of
         Nothing -> do
+            when (passphraseFromFile /= Nothing) $
+                die "--from-file requires --passphrase."
+            when (passphraseInputMode /= Explicit) $
+                die "--sensitive and --silent require --passphrase."
             mnemonic <- hGetSomeMnemonic stdin
             pure (mnemonic, Nothing)
         Just pinfo -> do
@@ -131,6 +140,7 @@ run FromRecoveryPhrase{style,passphraseInfo, passphraseInputMode,passphraseFromF
             let passphraseSrc =
                     maybe Interactive FromFile passphraseFromFile
             passwd <- handlePassphraseInfo passphraseSrc pinfo
+            warnEmptyPassphrase pinfo passwd
             pure (mnemonic, Just passwd)
     rootK <- generateRootKey someMnemonic passphrase style
     hPutBytes stdout (xprvToBytes rootK) (EBech32 $ styleHrp style)
@@ -161,6 +171,12 @@ run FromRecoveryPhrase{style,passphraseInfo, passphraseInputMode,passphraseFromF
             p <- hGetPassphraseBytes (stdin, stderr)
                  passphraseInputMode passphraseSrc prompt Octets
             pure $ FromEncoded p
+
+    warnEmptyPassphrase _pinfo passwd = case passwd of
+        FromEncoded bs
+            | BS.null bs ->
+                hPutStrLn stderr "Warning: passphrase is empty."
+        _ -> pure ()
 
 styleHrp :: Style -> HumanReadablePart
 styleHrp Shared = CIP5.root_shared_xsk
