@@ -24,6 +24,9 @@ import Codec.Binary.Bech32
     ( HumanReadablePart )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..) )
+import Control.Monad
+    ( when )
+import qualified Data.ByteString as BS
 import Data.Text
     ( Text )
 import Options.Applicative
@@ -50,9 +53,6 @@ import Options.Applicative.Style
     , passphraseInputModeOpt
     , styleArg
     )
-import Control.Monad
-    ( when )
-import qualified Data.ByteString as BS
 import System.Exit
     ( die )
 import System.IO
