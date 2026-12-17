@@ -41,9 +41,10 @@ let
     };
   }.${pkgs.stdenv.hostPlatform.system};
 
-  nixTools = pkgs.runCommand "nix-tools-static" {
-    nativeBuildInputs = [ pkgs.unzip ];
-  } ''
+  nixTools = pkgs.runCommand "nix-tools-static"
+    {
+      nativeBuildInputs = [ pkgs.unzip ];
+    } ''
     mkdir -p $out/bin
     unzip ${nixToolsStatic} cabal truncate-index -d $out/bin
     chmod +x $out/bin/cabal $out/bin/truncate-index
@@ -88,10 +89,11 @@ let
   # --- Step 2: Bootstrap cabal package cache ---
   # (copied from haskell.nix bootstrapIndexTarball)
 
-  bootstrapIndexTarball = name: index: pkgs.runCommand "cabal-bootstrap-${name}" {
-    nativeBuildInputs = [ nixTools ]
-      ++ haskell-nix.cabal-issue-8352-workaround;
-  } ''
+  bootstrapIndexTarball = name: index: pkgs.runCommand "cabal-bootstrap-${name}"
+    {
+      nativeBuildInputs = [ nixTools ]
+        ++ haskell-nix.cabal-issue-8352-workaround;
+    } ''
     HOME=$(mktemp -d)
     mkdir -p $HOME/.cabal/packages/${name}
     cat <<EOF > $HOME/.cabal/config
@@ -110,9 +112,10 @@ let
 
   # --- Step 3: Assemble dotCabal ---
 
-  dotCabal = pkgs.runCommand "dot-cabal-wasm" {
-    nativeBuildInputs = [ pkgs.lndir ];
-  } ''
+  dotCabal = pkgs.runCommand "dot-cabal-wasm"
+    {
+      nativeBuildInputs = [ pkgs.lndir ];
+    } ''
     mkdir -p $out/packages/hackage.haskell.org
     lndir ${bootstrappedHackage} $out/packages/hackage.haskell.org
 
@@ -317,6 +320,7 @@ let
     '';
   };
 
-in {
+in
+{
   inherit deps wasmDepsBuild wasm;
 }
