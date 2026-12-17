@@ -27,6 +27,8 @@ import Codec.Binary.Encoding
 import Control.Monad
     ( when )
 import qualified Data.ByteString as BS
+import Data.Maybe
+    ( isJust )
 import Data.Text
     ( Text )
 import Options.Applicative
@@ -123,7 +125,7 @@ run :: Cmd -> IO ()
 run FromRecoveryPhrase{style,passphraseInfo, passphraseInputMode,passphraseFromFile} = do
     (someMnemonic, passphrase) <- case passphraseInfo of
         Nothing -> do
-            when (passphraseFromFile /= Nothing) $
+            when (isJust passphraseFromFile) $
                 die "--from-file requires --passphrase."
             when (passphraseInputMode /= Explicit) $
                 die "--sensitive and --silent require --passphrase."
