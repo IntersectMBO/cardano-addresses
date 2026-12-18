@@ -57,6 +57,22 @@ spec = describeCmd [ "address", "stake" ] $ do
         out `shouldBe` ""
         err `shouldContain` "ambiguous"
 
+    it "rejects a ledger-incompatible script (timelock bypass)" $ do
+        (out, err) <- cli
+            [ "address", "stake", "--network-tag", "mainnet"
+            , "any [active_until 999999999, stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a ledger-incompatible script (at_least 0)" $ do
+        (out, err) <- cli
+            [ "address", "stake", "--network-tag", "mainnet"
+            , "at_least 0 [stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
 specShelley :: [String] -> String -> Int -> String -> SpecWith ()
 specShelley phrase path networkTag want = it ("golden shelley (payment) " <> path) $ do
     out <- cli [ "key", "from-recovery-phrase", "shelley" ] (unwords phrase)

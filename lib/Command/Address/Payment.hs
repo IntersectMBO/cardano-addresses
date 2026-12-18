@@ -48,7 +48,7 @@ import Options.Applicative.Discrimination
 import Options.Applicative.Help.Pretty
     ( Doc, annotate, bold, indent, pretty, vsep )
 import Options.Applicative.Script
-    ( scriptArg )
+    ( validatedScriptArg )
 import Options.Applicative.Style
     ( Style (..) )
 import System.IO
@@ -86,7 +86,7 @@ mod liftCmd = command "payment" $
   where
     parser = Cmd
         <$> networkTagOpt Shelley
-        <*> optional scriptArg
+        <*> optional validatedScriptArg
 
     prettyText :: Text -> Doc
     prettyText = pretty
