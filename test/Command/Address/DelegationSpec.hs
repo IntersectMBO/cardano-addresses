@@ -48,6 +48,14 @@ spec = describeCmd [ "address", "delegation" ] $ do
         "all [stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
         "addr1y9therz8fgux9ywdysrcpaclznyyvl23l2zfcery3f4m9qfe5nnvf2a5vzmvdfhda0yw08qrj32kn4ytx2l7xpd08l7q0xlqfx"
 
+    it "rejects a ledger-incompatible script (timelock bypass)" $ do
+        (out, err) <- cli
+            [ "address", "delegation"
+            , "any [active_until 999999999, stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] defaultAddrMainnet
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
     specMalformedAddress "💩"
 
     specMalformedAddress "\NUL"

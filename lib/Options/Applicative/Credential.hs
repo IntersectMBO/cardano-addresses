@@ -19,6 +19,8 @@ import Cardano.Address.Internal
     ( orElse )
 import Cardano.Address.KeyHash
     ( KeyRole (..) )
+import Cardano.Address.Script
+    ( ValidationLevel (..), prettyErrValidateScript, validateScript )
 import Cardano.Address.Style.Shelley
     ( Credential (..), liftPub, liftXPub )
 import Options.Applicative
@@ -49,9 +51,12 @@ delegationCredentialArg helpDoc = argument (eitherReader reader) $ mempty
        `orElse`
        (DelegationFromScriptHash <$> scriptHashReader str)
        `orElse`
-       (DelegationFromScript <$> scriptReader str)
-       `orElse`
-       Left errMsg
+       case scriptReader str of
+           Right script ->
+               case validateScript RequiredValidation script of
+                   Left err -> Left (prettyErrValidateScript err)
+                   Right () -> Right (DelegationFromScript script)
+           Left _ -> Left errMsg
 
     errMsg = mconcat
         [ "Couldn't parse delegation credentials. Neither an extended public key, "

@@ -11,6 +11,8 @@ module Options.Applicative.Script
     -- ** Applicative Parser
       scriptArg
     , scriptReader
+    , validatedScriptArg
+    , validatedScriptReader
     , scriptHashArg
     , scriptHashReader
     , levelOpt
@@ -31,6 +33,7 @@ import Cardano.Address.Script
     , prettyErrScriptHashFromText
     , prettyErrValidateScript
     , scriptHashFromText
+    , validateScript
     )
 import Cardano.Address.Script.Parser
     ( requireCosignerOfParser, requireSignatureOfParser, scriptFromString )
@@ -57,6 +60,18 @@ scriptArg = argument (eitherReader scriptReader) $ mempty
 scriptReader :: String -> Either String (Script KeyHash)
 scriptReader =
     left prettyErrValidateScript . (scriptFromString requireSignatureOfParser)
+
+validatedScriptArg :: Parser (Script KeyHash)
+validatedScriptArg = argument (eitherReader validatedScriptReader) $ mempty
+    <> metavar "SCRIPT"
+    <> help "Script string in the simple script syntax (e.g. 'all [vk1..., vk2...]' or 'any [vk..., at_least 1 [...]]' or 'at_least N [...]' with optional 'active_from'/'active_until' timelocks). Scripts that the ledger would accept without any signature are rejected."
+
+validatedScriptReader :: String -> Either String (Script KeyHash)
+validatedScriptReader str = do
+    script <- scriptReader str
+    case validateScript RequiredValidation script of
+        Left err -> Left (prettyErrValidateScript err)
+        Right () -> pure script
 
 scriptHashArg :: String -> Parser ScriptHash
 scriptHashArg helpDoc =

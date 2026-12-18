@@ -84,6 +84,30 @@ spec = describeCmd [ "address", "payment" ] $ do
         out `shouldBe` ""
         err `shouldContain` "ambiguous"
 
+    it "rejects a ledger-incompatible script (timelock bypass)" $ do
+        (out, err) <- cli
+            [ "address", "payment", "--network-tag", "mainnet"
+            , "any [active_until 999999999, addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a ledger-incompatible script (at_least 0)" $ do
+        (out, err) <- cli
+            [ "address", "payment", "--network-tag", "mainnet"
+            , "at_least 0 [addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a ledger-incompatible script (signature-or-timelock at_least 1)" $ do
+        (out, err) <- cli
+            [ "address", "payment", "--network-tag", "mainnet"
+            , "at_least 1 [active_from 0, addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
 specShelleyFromXPub :: [String] -> String -> String -> String -> SpecWith ()
 specShelleyFromXPub phrase path networkTag want = it ("golden shelley (payment) " <> path) $ do
     out <- cli [ "key", "from-recovery-phrase", "shelley" ] (unwords phrase)
