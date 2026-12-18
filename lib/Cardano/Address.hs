@@ -58,7 +58,7 @@ import Control.Monad
 import Data.Aeson
     ( ToJSON (..), Value (..), object, (.=) )
 import Data.Bits
-    ( Bits ((.&.), testBit) )
+    ( Bits (testBit, (.&.)) )
 import Data.ByteString
     ( ByteString )
 import Data.Either.Extra

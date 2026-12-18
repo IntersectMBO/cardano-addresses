@@ -171,6 +171,9 @@ spec = describeCmd [ "address", "inspect" ] $ do
     specInspectMalformed
         "💩"
 
+    specInspectInvalid "Invalid human-readable prefix." []
+        "addr1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mq726p32"
+
     specInspectInvalid "Wrong input size of 28" []
         "79467c69a9ac66280174d09d62575ba955748b21dec3b483a9469a65"
 

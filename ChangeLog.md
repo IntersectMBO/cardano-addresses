@@ -6,6 +6,13 @@
 - `address inspect` now validates the Byron/Icarus payload address type, rejecting the legacy script type (`1`) and unknown types like the ledger does, and checks that the address root is 28 bytes. Byron and Icarus output also includes the payload type as `byron_address_type` (`0` for verification keys, `2` for redeem keys), while the existing `address_type`/`address_type_name` output is unchanged.
 - Serialize script lists with definite-length CBOR at every length, matching cardano-api and the ledger; previously lists of 24 or more elements used indefinite-length arrays, producing different bytes and script hashes.
 - Reject empty `RequireAllOf` subterms (`all []`) that are nested under `any` or `at_least` as `LedgerIncompatible` during required validation, preventing signature-free spending and threshold weakening. The long-standing top-level `all []` allowance at required validation is preserved; recommended validation still rejects it.
+- Browser WASM `derive` now enforces strict CIP-1852 derivation-path parsing/validation (optional `m/`, hardened markers, purpose `1852H`/coin `1815H`, index ranges) and no longer accepts arbitrary/malformed segments.
+- Browser WASM numeric fields (`protocol_magic` and bootstrap indexes) are now validated as exact integers in range instead of being rounded/wrapped.
+
+### Security
+
+- `address inspect`/`address delegation`/`address pointer` (CLI and WASM inspect path) now reject bech32 addresses whose human-readable prefix does not match the payload type and network tag.
+- `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 
 ### Security
 

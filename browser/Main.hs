@@ -32,11 +32,7 @@ import Cardano.Address.Style.Shelley
 import Cardano.Mnemonic
     ( MkSomeMnemonicError (..), mkSomeMnemonic )
 import Codec.Binary.Encoding
-    ( AbstractEncoding (..)
-    , detectEncoding
-    , fromBase16
-    , fromBase58
-    )
+    ( AbstractEncoding (..), detectEncoding, fromBase16, fromBase58 )
 import Control.Monad
     ( unless )
 import Data.Char
