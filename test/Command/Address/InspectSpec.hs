@@ -60,7 +60,7 @@ spec = describeCmd [ "address", "inspect" ] $ do
         "Ae2tdPwUPEYz6ExfbWubiXPB6daUuhJxikMEb4eXRp5oKZBKZwrbJ2k7EZe"
 
     specInspectAddress ["Shelley", "none", "\"address_type\": 6", "\"address_type_name\": \"enterprise\""] []
-        "addr1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg0yu80w"
+        "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
 
     specInspectAddress ["Shelley", "by value", "\"address_type\": 0", "\"address_type_name\": \"base\""] []
         "addr1qdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5ew\
@@ -71,11 +71,11 @@ spec = describeCmd [ "address", "inspect" ] $ do
 
     -- reward account: keyhash28
     specInspectAddress ["Shelley", "by value", "stake_key_hash", "\"address_type_name\": \"reward\""] []
-        "stake1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mqcjv83c"
+        "stake_test1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mql2k54z"
     specInspectAddress ["Shelley", "by value", "stake_key_hash_bech32"] []
-        "stake1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mqcjv83c"
+        "stake_test1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mql2k54z"
     specInspectAddress ["\"address_type\": 14"] []
-        "stake1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mqcjv83c"
+        "stake_test1upshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mql2k54z"
 
     -- reward account: scripthash28
     -- Regression test for using the wrong CIP5 bech32 prefix for script
@@ -89,14 +89,14 @@ spec = describeCmd [ "address", "inspect" ] $ do
         , "\"address_type_name\": \"reward\""
         ]
         []
-        "stake17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mq36s8xc"
+        "stake_test17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mqkz25zz"
     specInspectAddressNotContain
         [ "stake_vkh1v9mx2unede5kxetpv3j8yun9wdekcmmvdakx7mr0d3hkcjpqtv8"
         , "stake_shared_hash"
         ]
-        "stake17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mq36s8xc"
+        "stake_test17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mqkz25zz"
     specInspectAddress ["\"address_type\": 15"] []
-        "stake17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mq36s8xc"
+        "stake_test17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mqkz25zz"
 
     -- cardano-cli generated --testnet-magic 42 addresses
     specInspectAddress ["Shelley", "by value", "stake_key_hash", "spending_key_hash", "\"network_name\": \"testnet\""] []
@@ -176,7 +176,7 @@ spec = describeCmd [ "address", "inspect" ] $ do
 
     -- 32-byte long script hash
     specInspectInvalid "Unknown address type" []
-        "stake17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mrgdp5xscfm7jc"
+        "stake_test17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mrgdp5xsxstuzl"
 
     -- Provided key is not the root key.
     specInspectInvalid "Failed to decrypt derivation path"

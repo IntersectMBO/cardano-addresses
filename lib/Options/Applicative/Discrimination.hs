@@ -1,4 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE TypeApplications #-}
 
 {-# OPTIONS_HADDOCK hide #-}
 {-# OPTIONS_GHC -fno-warn-deprecations #-}
@@ -25,6 +26,8 @@ import Cardano.Address.Style.Shelley
     ( Shelley )
 import Data.List
     ( intercalate )
+import Data.Word
+    ( Word32 )
 import Options.Applicative
     ( Parser
     , completer
@@ -34,7 +37,6 @@ import Options.Applicative
     , long
     , metavar
     , option
-    , (<|>)
     )
 import Options.Applicative.Help.Pretty
     ( pretty, vsep )
@@ -110,8 +112,10 @@ networkTagOpt style = option (eitherReader reader) $ mempty
             , unNetworkTag Shelley.shelleyTestnet
             ]
 
-    reader str = maybe (Left err) Right
-        ((NetworkTag <$> readMaybe str) <|> (readKeywordMaybe str style))
+    reader str = case (readMaybe str :: Maybe Integer) of
+        Just n | n >= 0 && n <= fromIntegral (maxBound @Word32) ->
+            Right (NetworkTag (fromIntegral n))
+        _ -> maybe (Left err) Right (readKeywordMaybe str style)
       where
         err =
             "Invalid network tag. Must be an integer value or one of the \

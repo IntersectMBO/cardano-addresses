@@ -15,10 +15,7 @@ import Cardano.Address
 import Cardano.Address.Crypto.Wallet
     ( unXSignature, xsignature )
 import Cardano.Address.Derivation
-    ( Depth (..)
-    , DerivationType (..)
-    , Index
-    , XPrv
+    ( XPrv
     , XPub
     , indexFromWord32
     , sign
@@ -39,12 +36,15 @@ import Codec.Binary.Encoding
     , detectEncoding
     , fromBase16
     , fromBase58
-    , fromBech32
     )
+import Control.Monad
+    ( unless )
 import Data.Char
     ( isDigit )
-import Data.Word
-    ( Word32 )
+import Data.Maybe
+    ( fromMaybe )
+import Options.Applicative.Derivation
+    ( derivationIndexFromString, firstHardened, indexToInteger )
 import System.Exit
     ( exitFailure )
 import Text.Read
@@ -99,9 +99,11 @@ cmdInspect obj = do
                 Right bytes -> inspect bytes
                 Left _ -> die' "Invalid hex encoding"
         Just (EBech32 _) ->
-            case fromBech32 noMark raw of
-                Right (_, bytes) -> inspect bytes
-                Left e -> die' e
+            case CA.fromBech32 addr of
+                Just decoded -> inspect (CA.unAddress decoded)
+                Nothing -> die'
+                    "Invalid human-readable prefix. The address prefix must \
+                    \match its type and network tag."
         Just EBase58 ->
             case fromBase58 raw of
                 Right bytes -> inspect bytes
@@ -112,9 +114,6 @@ cmdInspect obj = do
             Right json ->
                 BL8.putStrLn (Json.encodePretty json)
             Left e -> die' (show e)
-
-    noMark :: [Int] -> String -> String
-    noMark _ s = s
 
 ------------------------------------------------------------------------
 -- derive
@@ -128,7 +127,7 @@ cmdDerive obj = do
     -- Parse mnemonic
     let wrds = T.words mnemonicText
     someMnemonic <- case mkSomeMnemonic @'[9, 12, 15, 18, 21, 24] wrds of
-        Left (MkSomeMnemonicError e) -> die' e >> error "unreachable"
+        Left (MkSomeMnemonicError e) -> die' e
         Right mw -> pure mw
 
     -- Generate Shelley root key (empty passphrase)
@@ -144,16 +143,20 @@ cmdDerive obj = do
 
 deriveAlongPath :: XPrv -> T.Text -> IO ()
 deriveAlongPath rootK path = do
-    let segments = T.splitOn "/" path
+    segments <- parseDerivationPath path
     case segments of
         -- Full CIP-1852: purpose/coin_type/account/role/index
-        [_purposeT, _coinTypeT, accountT, roleT, indexT] -> do
-            accountIx <- parseHardenedIndex accountT
-            role <- parseRole roleT
-            addrIx <- parseSoftIndex indexT
-            let rootShelley = Shelley.liftXPrv rootK
+        [purpose, coinType, account, role, index] -> do
+            validateShelleyPrefix purpose coinType
+            validateHardenedIndex "account" account
+            validateSoftIndex "role" role
+            validateSoftIndex "address index" index
+            role' <- parseRole role
+            let Just accountIx = indexFromWord32 (fromIntegral account)
+                Just addrIx = indexFromWord32 (fromIntegral index)
+                rootShelley = Shelley.liftXPrv rootK
                 acctK = Shelley.deriveAccountPrivateKey rootShelley accountIx
-                addrK = Shelley.deriveAddressPrivateKey acctK role addrIx
+                addrK = Shelley.deriveAddressPrivateKey acctK role' addrIx
                 stakeK = Shelley.deriveDelegationPrivateKey acctK
             outputKeys
                 [ ("root_xsk", xprvToBytes rootK)
@@ -167,9 +170,11 @@ deriveAlongPath rootK path = do
                 ]
 
         -- Account only: purpose/coin_type/account
-        [_purposeT, _coinTypeT, accountT] -> do
-            accountIx <- parseHardenedIndex accountT
-            let rootShelley = Shelley.liftXPrv rootK
+        [purpose, coinType, account] -> do
+            validateShelleyPrefix purpose coinType
+            validateHardenedIndex "account" account
+            let Just accountIx = indexFromWord32 (fromIntegral account)
+                rootShelley = Shelley.liftXPrv rootK
                 acctK = Shelley.deriveAccountPrivateKey rootShelley accountIx
             outputKeys
                 [ ("root_xsk", xprvToBytes rootK)
@@ -179,6 +184,39 @@ deriveAlongPath rootK path = do
                 ]
 
         _ -> die' ("Unsupported path format: " <> T.unpack path)
+
+parseDerivationPath :: T.Text -> IO [Integer]
+parseDerivationPath path = mapM parseDerivationSegment segments
+  where
+    path' = fromMaybe path (T.stripPrefix "m/" path)
+    segments = T.splitOn "/" path'
+
+parseDerivationSegment :: T.Text -> IO Integer
+parseDerivationSegment segment =
+    case derivationIndexFromString (T.unpack segment) of
+        Left e -> die' ("Invalid derivation path: " <> e)
+        Right ix -> pure (indexToInteger ix)
+
+validateShelleyPrefix :: Integer -> Integer -> IO ()
+validateShelleyPrefix purpose coinType =
+    unless (purpose == shelleyPurpose && coinType == shelleyCoinType) $
+        die' "Unsupported derivation path. Expected purpose 1852H and coin type 1815H."
+  where
+    shelleyPurpose = firstHardenedInteger + 1852
+    shelleyCoinType = firstHardenedInteger + 1815
+
+validateHardenedIndex :: String -> Integer -> IO ()
+validateHardenedIndex name ix =
+    unless (ix >= firstHardenedInteger) $
+        die' (name <> " index must be hardened.")
+
+validateSoftIndex :: String -> Integer -> IO ()
+validateSoftIndex name ix =
+    unless (ix >= 0 && ix < firstHardenedInteger) $
+        die' (name <> " index must be soft.")
+
+firstHardenedInteger :: Integer
+firstHardenedInteger = indexToInteger firstHardened
 
 ------------------------------------------------------------------------
 -- make-address
@@ -233,7 +271,6 @@ parseNetwork = \case
     other -> case readMaybe (T.unpack other) >>= either (const Nothing) Just . Shelley.mkNetworkDiscriminant of
         Just n -> pure n
         Nothing -> die' ("Invalid network: " <> T.unpack other)
-            >> error "unreachable"
 
 parseXPub :: T.Text -> IO XPub
 parseXPub hex = do
@@ -241,7 +278,6 @@ parseXPub hex = do
     case xpubFromBytes bs of
         Just xpub -> pure xpub
         Nothing -> die' "Invalid xpub bytes (expected 64 bytes)"
-            >> error "unreachable"
 
 ------------------------------------------------------------------------
 -- sign / verify
@@ -256,7 +292,6 @@ cmdSign obj = do
     xprv <- case xprvFromBytes keyBytes of
         Just k -> pure k
         Nothing -> die' "Invalid signing key (expected 96 bytes xprv)"
-            >> error "unreachable"
     let sig = sign xprv msgBytes
         vk = toXPub xprv
     outputKeys
@@ -275,10 +310,9 @@ cmdVerify obj = do
     xpub <- case xpubFromBytes keyBytes of
         Just k -> pure k
         Nothing -> die' "Invalid verification key (expected 64 bytes xpub)"
-            >> error "unreachable"
     sig <- case xsignature sigBytes of
         Right s -> pure s
-        Left e -> die' ("Invalid signature: " <> e) >> error "unreachable"
+        Left e -> die' ("Invalid signature: " <> e)
     let result = verify xpub msgBytes sig
     BL8.putStrLn . Json.encodePretty . Json.Object $
         KM.fromList [("valid", Json.Bool result)]
@@ -291,6 +325,7 @@ cmdBootstrapAddress :: Json.Object -> IO ()
 cmdBootstrapAddress obj = do
     style <- requireText "style" obj
     protocolMagic <- requireInt "protocol_magic" obj
+    validateProtocolMagic protocolMagic
     case style of
         "icarus-from-mnemonic" -> do
             mnemonicText <- requireText "mnemonic" obj
@@ -317,12 +352,14 @@ bootstrapIcarusFromMnemonic :: Int -> T.Text -> Int -> Int -> Int -> IO ()
 bootstrapIcarusFromMnemonic protocolMagic mnemonicText accountIndex roleIndex addressIndex = do
     let wrds = T.words mnemonicText
     someMnemonic <- case mkSomeMnemonic @'[9, 12, 15, 18, 21, 24] wrds of
-        Left (MkSomeMnemonicError e) -> die' e >> error "unreachable"
+        Left (MkSomeMnemonicError e) -> die' e
         Right mw -> pure mw
-    let rootK = Icarus.genMasterKeyFromMnemonic someMnemonic mempty
-    acctIx <- parseHardenedIndex' accountIndex
-    addrIx <- parseSoftIndex' addressIndex
-    let icarusRole = if roleIndex == 0 then Icarus.UTxOExternal else Icarus.UTxOInternal
+    acctWord <- parseHardenedIndex' accountIndex
+    addrWord <- parseSoftIndex' addressIndex
+    let Just acctIx = indexFromWord32 (fromIntegral acctWord)
+        Just addrIx = indexFromWord32 (fromIntegral addrWord)
+        rootK = Icarus.genMasterKeyFromMnemonic someMnemonic mempty
+        icarusRole = if roleIndex == 0 then Icarus.UTxOExternal else Icarus.UTxOInternal
         acctK = Icarus.deriveAccountPrivateKey rootK acctIx
         addrK = Icarus.deriveAddressPrivateKey acctK icarusRole addrIx
         addrXPub = toXPub <$> addrK
@@ -334,11 +371,13 @@ bootstrapByronFromMnemonic :: Int -> T.Text -> Int -> Int -> IO ()
 bootstrapByronFromMnemonic protocolMagic mnemonicText accountIndex addressIndex = do
     let wrds = T.words mnemonicText
     someMnemonic <- case mkSomeMnemonic @'[9, 12, 15, 18, 21, 24] wrds of
-        Left (MkSomeMnemonicError e) -> die' e >> error "unreachable"
+        Left (MkSomeMnemonicError e) -> die' e
         Right mw -> pure mw
+    acctWord <- parseHardenedIndex' accountIndex
+    addrWord <- parseSoftIndex' addressIndex
     let rootK = Byron.genMasterKeyFromMnemonic someMnemonic
-        acctIx = wholeDomainIndex (0x80000000 + fromIntegral accountIndex)
-        addrIx = wholeDomainIndex (fromIntegral addressIndex)
+        acctIx = wholeDomainIndex (fromIntegral acctWord)
+        addrIx = wholeDomainIndex (fromIntegral addrWord)
         acctK = Byron.deriveAccountPrivateKey rootK acctIx
         addrK = Byron.deriveAddressPrivateKey acctK addrIx
         addrXPub = toXPub <$> addrK
@@ -360,10 +399,12 @@ bootstrapByronFromXPub protocolMagic xpubHex rootXPubHex derivationPath = do
     let segments = T.splitOn "/" derivationPath
     case segments of
         [acctT, addrT] -> do
-            let acctN = read (T.unpack (T.dropWhileEnd (== 'H') acctT)) :: Word32
-                addrN = read (T.unpack addrT) :: Word32
-                acctIx = wholeDomainIndex (0x80000000 + acctN)
-                addrIx = wholeDomainIndex addrN
+            acctN <- parseDerivationSegment acctT
+            addrN <- parseDerivationSegment addrT
+            validateHardenedIndex "account" acctN
+            validateSoftIndex "address index" addrN
+            let acctIx = wholeDomainIndex (fromIntegral acctN)
+                addrIx = wholeDomainIndex (fromIntegral addrN)
                 byronKey = Byron.liftXPub rootXPub (acctIx, addrIx) addrXPub
                 networkDisc = byronNetworkDiscriminant protocolMagic
                 addr = Byron.paymentAddress networkDisc byronKey
@@ -394,15 +435,20 @@ byronNetworkDiscriminant pm = case pm of
     1 -> Byron.byronPreprod
     magic -> (CA.RequiresNetworkTag, CA.NetworkTag (fromIntegral magic))
 
-parseHardenedIndex' :: Int -> IO (Index 'Hardened 'AccountK)
-parseHardenedIndex' n = case indexFromWord32 (0x80000000 + fromIntegral n) of
-    Just ix -> pure ix
-    Nothing -> die' ("Index out of range: " <> show n) >> error "unreachable"
+validateProtocolMagic :: Int -> IO ()
+validateProtocolMagic pm =
+    unless (pm >= 0 && toInteger pm <= 0xffffffff) $
+        die' "protocol_magic must be an unsigned 32-bit integer."
 
-parseSoftIndex' :: Int -> IO (Index 'Soft 'PaymentK)
-parseSoftIndex' n = case indexFromWord32 (fromIntegral n) of
-    Just ix -> pure ix
-    Nothing -> die' ("Index out of range: " <> show n) >> error "unreachable"
+parseHardenedIndex' :: Int -> IO Integer
+parseHardenedIndex' n
+    | n < 0 || n > 0x7fffffff = die' ("Index out of range: " <> show n)
+    | otherwise = pure (0x80000000 + toInteger n)
+
+parseSoftIndex' :: Int -> IO Integer
+parseSoftIndex' n
+    | n < 0 || toInteger n > 0xffffffff = die' ("Index out of range: " <> show n)
+    | otherwise = pure (toInteger n)
 
 ------------------------------------------------------------------------
 -- helpers
@@ -439,49 +485,17 @@ outputKeys pairs = BL8.putStrLn . Json.encodePretty . Json.Object $
         | (k, v) <- pairs
         ]
 
-parseHardenedIndex
-    :: T.Text
-    -> IO (Index 'Hardened 'AccountK)
-parseHardenedIndex t = do
-    let cleaned = T.dropWhileEnd (== 'H') t
-    n <- case reads (T.unpack cleaned) of
-        [(v, "")] -> pure (v :: Word32)
-        _ -> die' ("Invalid index: " <> T.unpack t) >> error "unreachable"
-    case indexFromWord32 (0x80000000 + n) of
-        Just ix -> pure ix
-        Nothing ->
-            die' ("Index out of range: " <> T.unpack t)
-                >> error "unreachable"
-
-parseSoftIndex
-    :: T.Text
-    -> IO (Index 'Soft 'PaymentK)
-parseSoftIndex t = do
-    n <- case reads (T.unpack t) of
-        [(v, "")] -> pure (v :: Word32)
-        _ -> die' ("Invalid index: " <> T.unpack t) >> error "unreachable"
-    case indexFromWord32 n of
-        Just ix -> pure ix
-        Nothing ->
-            die' ("Index out of range: " <> T.unpack t)
-                >> error "unreachable"
-
-parseRole :: T.Text -> IO Role
+parseRole :: Integer -> IO Role
 parseRole = \case
-    "0" -> pure UTxOExternal
-    "1" -> pure UTxOInternal
-    "2" -> pure Stake
-    "external" -> pure UTxOExternal
-    "internal" -> pure UTxOInternal
-    "stake" -> pure Stake
-    other -> die' ("Unknown role: " <> T.unpack other)
-                >> error "unreachable"
+    0 -> pure UTxOExternal
+    1 -> pure UTxOInternal
+    2 -> pure Stake
+    other -> die' ("Unknown role: " <> show other)
 
 requireText :: T.Text -> Json.Object -> IO T.Text
 requireText key obj = case KM.lookup (Key.fromText key) obj of
     Just (Json.String v) -> pure v
     _ -> die' ("Missing required field: " <> T.unpack key)
-            >> error "unreachable"
 
 lookupText :: T.Text -> Json.Object -> Maybe T.Text
 lookupText key obj = case KM.lookup (Key.fromText key) obj of
@@ -490,11 +504,13 @@ lookupText key obj = case KM.lookup (Key.fromText key) obj of
 
 requireInt :: T.Text -> Json.Object -> IO Int
 requireInt key obj = case KM.lookup (Key.fromText key) obj of
-    Just (Json.Number n) -> pure (round n)
+    Just value@(Json.Number _) -> case Json.fromJSON value of
+        Json.Success v -> pure v
+        Json.Error e ->
+            die' ("Invalid integer field " <> T.unpack key <> ": " <> e)
     _ -> die' ("Missing required integer field: " <> T.unpack key)
-            >> error "unreachable"
 
-die' :: String -> IO ()
+die' :: String -> IO a
 die' msg = do
     B8.putStrLn $ "Error: " <> B8.pack msg
     exitFailure

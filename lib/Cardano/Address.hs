@@ -58,7 +58,7 @@ import Control.Monad
 import Data.Aeson
     ( ToJSON (..), Value (..), object, (.=) )
 import Data.Bits
-    ( Bits (testBit) )
+    ( Bits ((.&.), testBit) )
 import Data.ByteString
     ( ByteString )
 import Data.Either.Extra
@@ -130,8 +130,8 @@ bech32With hrp = T.decodeLatin1 . encode (EBech32 hrp) . unAddress
 -- structural correctness by the style-specific inspection functions (see
 -- @Cardano.Address.Style.*@) rather than here. This function only guarantees
 -- that the payload decodes as bech32 and that the human-readable prefix is
--- consistent with the payload's network tag, i.e. one of the address prefixes
--- @addr@ and @addr_test@.
+-- consistent with the payload's type and network tag, i.e. @addr@, @addr_test@,
+-- @stake@ or @stake_test@.
 --
 -- @since 1.0.0
 fromBech32 :: Text -> Maybe Address
@@ -140,11 +140,16 @@ fromBech32 txt = do
     let addr = unsafeMkAddress bytes
     if hrp == addressHrp addr then Just addr else Nothing
 
--- | Returns the HRP for a shelley address, using the network tag.
+-- | Returns the HRP for a Shelley address, using its type and network tag.
 addressHrp :: Address -> HumanReadablePart
 addressHrp (Address bs) = case BS.uncons bs of
-    Just (w8, _) | testBit w8 0 -> CIP5.addr
+    Just (w8, _)
+        | isReward w8 ->
+            if testBit w8 0 then CIP5.stake else CIP5.stake_test
+        | testBit w8 0 -> CIP5.addr
     _ -> CIP5.addr_test
+  where
+    isReward w8 = (w8 .&. 0xf0) == 0xe0 || (w8 .&. 0xf0) == 0xf0
 
 -- | Encoding of addresses for certain key types and backend targets.
 --
