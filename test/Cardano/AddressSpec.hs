@@ -22,7 +22,6 @@ import Cardano.Address
     , fromBase58
     , fromBech32
     , unAddress
-    , unsafeMkAddress
     )
 import Cardano.Address.Derivation
     ( Depth (..), XPub )
@@ -31,7 +30,7 @@ import Cardano.Address.Style.Byron
 import Cardano.Address.Style.Icarus
     ( Icarus )
 import Cardano.Codec.Bech32.Prefixes
-    ( addr, addr_test )
+    ( addr, addr_test, stake, stake_test )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..), encode )
 import Data.Function
@@ -121,8 +120,25 @@ spec = describe "Text Encoding Roundtrips" $ do
             let Just addrM = fromBech32 mainnetAddr
             fromBech32 (bech32With addr_test addrM) `shouldBe` Nothing
 
-        it "rejects a stake1 payload (non-address HRP)" $
-            fromBech32 stakeAddr `shouldBe` Nothing
+        it "accepts a mainnet stake1 reward payload" $ do
+            let Just addrS = fromBech32 stakeAddr
+            bech32 addrS `shouldBe` stakeAddr
+
+        it "accepts a testnet stake_test1 reward payload" $ do
+            let Just addrS = fromBech32 stakeTestAddr
+            bech32 addrS `shouldBe` stakeTestAddr
+
+        it "rejects a testnet reward payload serialized with the mainnet stake prefix" $ do
+            let Just addrS = fromBech32 stakeTestAddr
+            fromBech32 (bech32With stake addrS) `shouldBe` Nothing
+
+        it "rejects a mainnet reward payload serialized with the stake_test prefix" $ do
+            let Just addrS = fromBech32 stakeAddr
+            fromBech32 (bech32With stake_test addrS) `shouldBe` Nothing
+
+        it "rejects a payment payload serialized with the stake prefix" $ do
+            let Just addrM = fromBech32 mainnetAddr
+            fromBech32 (bech32With stake addrM) `shouldBe` Nothing
 
         it "rejects a drep1 payload (non-address HRP)" $
             fromBech32 drepAddr `shouldBe` Nothing
@@ -135,6 +151,7 @@ spec = describe "Text Encoding Roundtrips" $ do
     mainnetAddr = "addr1v9u5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg0kvk0f"
     testnetAddr = "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
     stakeAddr = "stake1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tchw5z0e"
+    stakeTestAddr = "stake_test1uta3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcsy7qty"
     drepAddr = "drep1y2jmg4g450lced7q9n34rq6d5vjwkm0ugx6h0894u6ur92s9txn3a"
 
 -- Ensure that any address public key can be encoded to an address and that the

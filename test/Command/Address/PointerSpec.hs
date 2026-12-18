@@ -38,6 +38,12 @@ spec = describeCmd [ "address", "pointer" ] $ do
         "addr1qdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5ewvxwdrt\
         \70qlcpeeagscasafhffqsxy36t90ldv06wqrk2q5ggg4z"
 
+    specInvalidAddressHRP
+        "addr_test1v9therz8fgux9ywdysrcpaclznyyvl23l2zfcery3f4m9qgasu3vz"
+
+    specInvalidAddressHRP
+        "addr1vptherz8fgux9ywdysrcpaclznyyvl23l2zfcery3f4m9qgxcgdr8"
+
 
 specShelley :: (Int, Int, Int) -> String -> String -> SpecWith ()
 specShelley (a,b,c) addr want = it ("golden shelley (pointer) " <> show (a,b,c)) $ do
@@ -62,6 +68,12 @@ specInvalidAddress addr = it ("invalid address " <> addr) $ do
     (out, err) <- cli [ "address", "pointer", "0", "0", "0" ] addr
     out `shouldBe` ""
     err `shouldContain` "Only payment addresses can be extended"
+
+specInvalidAddressHRP :: String -> SpecWith ()
+specInvalidAddressHRP addr = it ("invalid address hrp " <> addr) $ do
+    (out, err) <- cli [ "address", "pointer", "0", "0", "0" ] addr
+    out `shouldBe` ""
+    err `shouldContain` "Invalid human-readable prefix."
 
 defaultAddrMainnet :: String
 defaultAddrMainnet =

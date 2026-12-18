@@ -46,7 +46,7 @@ import Options.Applicative.Help.Pretty
 import System.IO
     ( stdin, stdout )
 import System.IO.Extra
-    ( hGetBech32, progName )
+    ( hGetAddressBech32, progName )
 
 import qualified Cardano.Address.Style.Shelley as Shelley
 import qualified Cardano.Codec.Bech32.Prefixes as CIP5
@@ -92,7 +92,7 @@ mod liftCmd = command "pointer" $
 
 run :: Cmd -> IO ()
 run Cmd{slotNum,transactionIndex,outputIndex} = do
-    (_, bytes) <- hGetBech32 stdin allowedPrefixes
+    (_, bytes) <- hGetAddressBech32 stdin allowedPrefixes
     case Shelley.extendAddress (unsafeMkAddress bytes) (DelegationFromPointer ptr) of
         Left (ErrInvalidAddressStyle msg) ->
             fail msg

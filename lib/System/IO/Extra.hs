@@ -13,7 +13,9 @@ module System.IO.Extra
     -- * I/O application-specific helpers
     -- ** Read
       hGetBytes
+    , hGetAddressBytes
     , hGetBech32
+    , hGetAddressBech32
     , hGetBech32OrRaw
     , hGetXPrv
     , hGetXPub
@@ -96,6 +98,7 @@ import System.IO.Unsafe
 import Text.Read
     ( readMaybe )
 
+import qualified Cardano.Address as CA
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as B8
 import qualified Data.Text as T
@@ -123,6 +126,26 @@ decodeBytes
     -> IO result
 decodeBytes from = either fail pure . from
 
+-- | Read an address from the console, decoding it if the encoding is recognized.
+-- Bech32 inputs must use a human-readable prefix that matches the payload.
+hGetAddressBytes :: Handle -> IO ByteString
+hGetAddressBytes h = do
+    raw <- B8.filter noNewline <$> B8.hGetContents h
+    case detectEncoding (T.unpack $ T.decodeUtf8 raw) of
+        Just (EBase16  ) -> decodeBytes fromBase16 raw
+        Just (EBase58  ) -> decodeBytes fromBase58 raw
+        Just (EBech32{}) -> CA.unAddress <$> decodeAddressBech32 raw
+        Nothing -> fail
+            "Couldn't detect input encoding? Data on stdin must be encoded as \
+            \bech32, base16 or base58."
+
+decodeAddressBech32 :: ByteString -> IO CA.Address
+decodeAddressBech32 raw = case CA.fromBech32 (T.decodeUtf8 raw) of
+    Just addr -> pure addr
+    Nothing -> fail
+        "Invalid human-readable prefix. The address prefix must match its \
+        \type and network tag."
+
 -- | Read some bytes encoded in Bech32, only allowing the given prefixes.
 hGetBech32 :: Handle -> [HumanReadablePart] -> IO (HumanReadablePart, ByteString)
 hGetBech32 h allowedPrefixes = do
@@ -131,6 +154,21 @@ hGetBech32 h allowedPrefixes = do
     unless (hrp `elem` allowedPrefixes) $ fail
         $ "Invalid human-readable prefix. Prefix ought to be one of: "
         <> show (showHrp <$> allowedPrefixes)
+    pure (hrp, bytes)
+  where
+    showHrp :: HumanReadablePart -> String
+    showHrp = T.unpack . humanReadablePartToText
+
+-- | Read an address encoded in Bech32, only allowing the given prefixes. The
+-- human-readable prefix must also match the address payload.
+hGetAddressBech32 :: Handle -> [HumanReadablePart] -> IO (HumanReadablePart, ByteString)
+hGetAddressBech32 h allowedPrefixes = do
+    raw <- B8.filter noNewline <$> B8.hGetContents h
+    (hrp, bytes) <- decodeBytes (fromBech32 markCharsRedAtIndices) raw
+    unless (hrp `elem` allowedPrefixes) $ fail
+        $ "Invalid human-readable prefix. Prefix ought to be one of: "
+        <> show (showHrp <$> allowedPrefixes)
+    _ <- decodeAddressBech32 raw
     pure (hrp, bytes)
   where
     showHrp :: HumanReadablePart -> String

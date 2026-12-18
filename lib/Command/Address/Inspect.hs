@@ -45,7 +45,7 @@ import System.Exit
 import System.IO
     ( stdin, stdout )
 import System.IO.Extra
-    ( hGetBytes, progName )
+    ( hGetAddressBytes, progName )
 
 import qualified Cardano.Address.Style.Shelley as Shelley
 import qualified Cardano.Codec.Bech32.Prefixes as CIP5
@@ -92,7 +92,7 @@ mod liftCmd = command "inspect" $
 
 run :: Cmd -> IO ()
 run Inspect{rootPublicKey} = do
-    bytes <- hGetBytes stdin
+    bytes <- hGetAddressBytes stdin
     result <- try (Shelley.inspectAddress rootPublicKey (unsafeMkAddress bytes))
         :: IO (Either Shelley.ErrInspectAddress Value)
     case result of

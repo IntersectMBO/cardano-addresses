@@ -72,6 +72,8 @@ spec = describeCmd [ "address", "payment" ] $ do
 
     specInvalidNetwork "42"
     specInvalidNetwork "staging"
+    specInvalidNetwork "4294967296"
+    specInvalidNetwork "4294967297"
 
     prop "an extended key and its base16/base58 forms give the same payment address"
         (withMaxSuccess 20 propShelleyFromXPubRaw)
