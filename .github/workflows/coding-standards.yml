@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Haskell
-        uses: haskell-actions/setup@32491538473d282b03c60123adbd44def9677079 # v2.13.0
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: '9.10'
           cabal-version: '3.14'
