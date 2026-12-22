@@ -132,6 +132,8 @@ run FromRecoveryPhrase{style,passphraseInfo, passphraseInputMode,passphraseFromF
             mnemonic <- hGetSomeMnemonic stdin
             pure (mnemonic, Nothing)
         Just pinfo -> do
+            when (style == Byron) $
+                die "--passphrase is not supported for Byron style."
             mnemonic <- case passphraseFromFile of
                 Nothing -> do
                     let prompt = "Please enter a [9, 12, 15, 18, 21, 24] word mnemonic:"
