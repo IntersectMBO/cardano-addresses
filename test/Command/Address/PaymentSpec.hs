@@ -108,6 +108,14 @@ spec = describeCmd [ "address", "payment" ] $ do
         out `shouldBe` ""
         err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
 
+    it "rejects a signature-free timelock script" $ do
+        (out, err) <- cli
+            [ "address", "payment", "--network-tag", "mainnet"
+            , "active_from 0"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
 specShelleyFromXPub :: [String] -> String -> String -> String -> SpecWith ()
 specShelleyFromXPub phrase path networkTag want = it ("golden shelley (payment) " <> path) $ do
     out <- cli [ "key", "from-recovery-phrase", "shelley" ] (unwords phrase)

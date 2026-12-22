@@ -453,8 +453,14 @@ requiredValidation script = do
     -- the threshold of an 'any' or 'at_least'. Otherwise the script can be
     -- spent without any signature.
     unless (noHiddenAlwaysTrue script) $ Left LedgerIncompatible
+    unless (isTopLevelEmptyAll script || not (canSatisfyWithoutSignature script)) $
+        Left LedgerIncompatible
     unless (check script) $ Left LedgerIncompatible
   where
+    isTopLevelEmptyAll = \case
+        RequireAllOf [] -> True
+        _ -> False
+
     noMZero = \case
         RequireSignatureOf _ -> True
         RequireAllOf xs -> all noMZero xs

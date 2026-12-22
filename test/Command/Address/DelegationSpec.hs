@@ -56,6 +56,14 @@ spec = describeCmd [ "address", "delegation" ] $ do
         out `shouldBe` ""
         err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
 
+    it "rejects a signature-free timelock script" $ do
+        (out, err) <- cli
+            [ "address", "delegation"
+            , "active_from 0"
+            ] defaultAddrMainnet
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
     specMalformedAddress "💩"
 
     specMalformedAddress "\NUL"

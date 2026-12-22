@@ -12,6 +12,7 @@
 ### Security
 
 - `address payment`/`address stake`/`address delegation` now reject scripts that fail required validation (e.g. ledger-incompatible scripts satisfiable without a signature) instead of emitting a fundable address.
+- Required script validation now rejects scripts that can be satisfied without any signature, including timelock-only scripts and nested empty `all` subterms.
 - `address inspect`/`address delegation`/`address pointer` (CLI and WASM inspect path) now reject bech32 addresses whose human-readable prefix does not match the payload type and network tag.
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 

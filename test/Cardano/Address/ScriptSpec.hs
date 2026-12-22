@@ -634,14 +634,14 @@ spec = do
             let script = RequireAllOf [ActiveUntilSlot farFutureSlot, verKeyHash1]
             validateScript RequiredValidation script `shouldBe` Right ()
 
-        it "active_from 0 alone is accepted (top-level timelock)" $ do
-            validateScript RequiredValidation (ActiveFromSlot 0) `shouldBe` Right ()
+        it "active_from 0 alone is rejected (signature-free)" $ do
+            validateScript RequiredValidation (ActiveFromSlot 0) `shouldBe` Left LedgerIncompatible
 
-        it "active_from 100 is accepted" $ do
-            validateScript RequiredValidation (ActiveFromSlot 100) `shouldBe` Right ()
+        it "active_from 100 is rejected (signature-free)" $ do
+            validateScript RequiredValidation (ActiveFromSlot 100) `shouldBe` Left LedgerIncompatible
 
-        it "active_until 0 is accepted" $ do
-            validateScript RequiredValidation (ActiveUntilSlot 0) `shouldBe` Right ()
+        it "active_until 0 is rejected (signature-free)" $ do
+            validateScript RequiredValidation (ActiveUntilSlot 0) `shouldBe` Left LedgerIncompatible
 
         it "vacuous timelock is also rejected at RecommendedValidation" $ do
             let script = RequireAnyOf [ActiveFromSlot 0, verKeyHash1]
@@ -671,9 +671,9 @@ spec = do
                     ]
             validateScript RecommendedValidation script `shouldBe` Left LedgerIncompatible
 
-        it "all with only timelocks is NotRecommended EmptyList" $ do
+        it "all with only timelocks is LedgerIncompatible" $ do
             let script = RequireAllOf [ActiveFromSlot 100]
-            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended EmptyList)
+            validateScript RecommendedValidation script `shouldBe` Left LedgerIncompatible
 
         it "m=0 in RequireSomeOf" $ do
             let script = RequireSomeOf 0 [verKeyHash3, verKeyHash4]
@@ -812,8 +812,8 @@ spec = do
         let cosigner4 = RequireSignatureOf (Cosigner 4)
 
         it "no cosigners in script of script template" $ do
-            let scriptTemplate = ScriptTemplate Map.empty (ActiveFromSlot 21)
-            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` (Left NoCosignerInScript)
+            let scriptTemplate = ScriptTemplate Map.empty (RequireAllOf [])
+            validateScriptTemplate RequiredValidation scriptTemplate `shouldBe` (Left NoCosignerInScript)
 
         it "no cosigners xpub in script template" $ do
             let scriptTemplate = ScriptTemplate Map.empty (RequireAllOf [cosigner0, cosigner1])
@@ -1117,9 +1117,9 @@ spec = do
                     ]
             validateScriptOfTemplate RecommendedValidation script `shouldBe` Left LedgerIncompatible
 
-        it "all with only timelocks is NotRecommended EmptyList" $ do
+        it "all with only timelocks is LedgerIncompatible" $ do
             let script = RequireAllOf [ActiveFromSlot 100]
-            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended EmptyList)
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left LedgerIncompatible
 
         it "m=0 in RequireSomeOf" $ do
             let script = RequireSomeOf 0 [cosigner2, cosigner3]

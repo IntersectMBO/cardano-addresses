@@ -80,9 +80,10 @@ spec = do
         specScriptNotValidated (NotRecommended EmptyList) RecommendedValidation
             [iii|all []|]
 
-        -- Recommended validation still reports an 'all' that contains only
-        -- timelocks, since that case is not structurally empty.
-        specScriptNotValidated (NotRecommended EmptyList) RecommendedValidation
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [active_from 100]|]
+
+        specScriptNotValidated LedgerIncompatible RecommendedValidation
             [iii|all [active_from 100]|]
 
         -- Timelock-only thresholds are rejected: they impose no signature
@@ -213,6 +214,39 @@ spec = do
 
         specScriptNotValidated LedgerIncompatible RequiredValidation
             [iii|any [ #{verKeyH7}, all [ active_from 5001, active_until 6001]]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|active_from 0|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|active_until 10|]
+
+        specScriptNotValidated LedgerIncompatible RecommendedValidation
+            [iii|active_from 0|]
+
+        specScriptNotValidated LedgerIncompatible RecommendedValidation
+            [iii|active_until 0|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [all []]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [all [all []]]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [active_from 0]|]
+
+        specScriptNotValidated LedgerIncompatible RecommendedValidation
+            [iii|all [active_from 0]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [all [active_from 0]]|]
+
+        specScriptNotValidated LedgerIncompatible RequiredValidation
+            [iii|all [active_until 0]|]
+
+        specScriptNotValidated LedgerIncompatible RecommendedValidation
+            [iii|all [active_until 0]|]
 
 levelStr :: ValidationLevel -> String
 levelStr = \case
