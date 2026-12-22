@@ -103,6 +103,7 @@ spec = describeCmd [ "key", "from-recovery-phrase" ] $ do
     specSensitiveWithoutPassphrase
     specSilentWithoutPassphrase
     specEmptyPassphraseWarns
+    specByronPassphraseRejected
 
 specGolden :: String -> [String] -> String -> SpecWith ()
 specGolden style phrase want = it ("golden " <> style) $ do
@@ -221,6 +222,17 @@ specEmptyPassphraseWarns =
             \maem5k7lcv782p4haa4kcwmdnks4776rkgrx9zn4h8am82dagca203x7fejp4x04\
             \ty47he9rztj2lp46fwyzz3ad2yszwadjfnv76n80u"
         err `shouldContain` "Warning: passphrase is empty."
+
+specByronPassphraseRejected :: SpecWith ()
+specByronPassphraseRejected =
+    it "fails when --passphrase is used with Byron style" $ do
+        (exitCode, out, err) <- cli
+            [ "key", "from-recovery-phrase", "byron"
+            , "--passphrase", "from-utf8" ]
+            (unwords defaultPhrase)
+        exitCode `shouldSatisfy` (/= ExitSuccess)
+        out `shouldBe` ("" :: String)
+        (err :: String) `shouldContain` "--passphrase is not supported for Byron style."
 
 defaultPhrase :: [String]
 defaultPhrase =

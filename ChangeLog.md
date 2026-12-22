@@ -3,6 +3,7 @@
 ### Fixed
 
 - `key from-recovery-phrase` now rejects `--from-file`, `--sensitive`, and `--silent` without `--passphrase` (and warns on an empty encoded passphrase), preventing silent second-factor omission.
+- `key from-recovery-phrase byron` now rejects `--passphrase` instead of silently discarding it.
 - `address inspect` now validates the Byron/Icarus payload address type, rejecting the legacy script type (`1`) and unknown types like the ledger does, and checks that the address root is 28 bytes. Byron and Icarus output also includes the payload type as `byron_address_type` (`0` for verification keys, `2` for redeem keys), while the existing `address_type`/`address_type_name` output is unchanged.
 - Serialize script lists with definite-length CBOR at every length, matching cardano-api and the ledger; previously lists of 24 or more elements used indefinite-length arrays, producing different bytes and script hashes.
 - Reject empty `RequireAllOf` subterms (`all []`) that are nested under `any` or `at_least` as `LedgerIncompatible` during required validation, preventing signature-free spending and threshold weakening. The long-standing top-level `all []` allowance at required validation is preserved; recommended validation still rejects it.
@@ -12,6 +13,8 @@
 ### Security
 
 - `address payment`/`address stake`/`address delegation` now reject scripts that fail required validation (e.g. ledger-incompatible scripts satisfiable without a signature) instead of emitting a fundable address.
+- Required script validation now rejects scripts that can be satisfied without any signature, including timelock-only scripts and nested empty `all` subterms.
+- Recommended script validation now detects conflicting timelocks spread across mandatory `at_least` branches and duplicate signers hidden in nested `all`/`any` wrappers.
 - `address inspect`/`address delegation`/`address pointer` (CLI and WASM inspect path) now reject bech32 addresses whose human-readable prefix does not match the payload type and network tag.
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 

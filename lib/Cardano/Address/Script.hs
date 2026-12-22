@@ -453,8 +453,14 @@ requiredValidation script = do
     -- the threshold of an 'any' or 'at_least'. Otherwise the script can be
     -- spent without any signature.
     unless (noHiddenAlwaysTrue script) $ Left LedgerIncompatible
+    unless (isTopLevelEmptyAll script || not (canSatisfyWithoutSignature script)) $
+        Left LedgerIncompatible
     unless (check script) $ Left LedgerIncompatible
   where
+    isTopLevelEmptyAll = \case
+        RequireAllOf [] -> True
+        _ -> False
+
     noMZero = \case
         RequireSignatureOf _ -> True
         RequireAllOf xs -> all noMZero xs
@@ -548,6 +554,7 @@ recommendedValidation = \case
         when (hasDuplicate script) $ Left DuplicateSignatures
         when (redundantTimelocks script) $ Left RedundantTimelocks
         when (redundantTimelocksInAny script) $ Left RedundantTimelocks
+        unless (any containsSig script) $ Left EmptyList
         traverse_ recommendedValidation script
 
     RequireSomeOf m script -> do
@@ -556,16 +563,38 @@ recommendedValidation = \case
         when (length (omitTimelocks script) < fromIntegral m) $ Left ListTooSmall
         when (hasDuplicate script) $ Left DuplicateSignatures
         when (redundantTimelocks script) $ Left RedundantTimelocks
+        when (m == fromIntegral (length script) && timelockTrap script) $ Left TimelockTrap
         traverse_ recommendedValidation script
 
     ActiveFromSlot _ -> pure ()
 
     ActiveUntilSlot _ -> pure ()
   where
+    containsSig = \case
+        RequireSignatureOf _ -> True
+        ActiveFromSlot _ -> False
+        ActiveUntilSlot _ -> False
+        RequireAllOf xs -> any containsSig xs
+        RequireAnyOf xs -> any containsSig xs
+        RequireSomeOf _ xs -> any containsSig xs
+
+    sigKeys = \case
+        RequireSignatureOf k -> Just [k]
+        RequireAllOf [x] -> sigKeys x
+        RequireAnyOf [x] -> sigKeys x
+        RequireAllOf xs -> concat <$> traverse sigKeys xs
+        RequireAnyOf xs -> concat <$> traverse sigKeys xs
+        RequireSomeOf _ xs -> concat <$> traverse sigKeys xs
+        _ -> Nothing
+
     hasDuplicate xs =
-        length sigs /= length (L.nub sigs)
+        let sets = [ L.nub ks | Just ks <- map sigKeys xs ]
+            hasDup = any (\(a, as) -> any (sameSet a) as) (zip sets (tail (tails sets)))
+        in hasDup
       where
-        sigs = [ sig | RequireSignatureOf sig <- xs ]
+        sameSet a b = all (`elem` b) a && all (`elem` a) b
+        tails [] = []
+        tails xs'@(_ : rest) = xs' : tails rest
     hasTimelocks = \case
         ActiveFromSlot _ -> True
         ActiveUntilSlot _ -> True
@@ -596,6 +625,7 @@ recommendedValidation = \case
     -- Only timelocks on the 'all' spine are mandatory: direct children and
     -- children of nested 'all's. Timelocks under 'any' or 'some' are
     -- alternatives and are validated on their own subterms instead.
+    -- For 'at_least m xs' where m == length xs, all branches are mandatory.
     timelockTrap xs =
         let (froms, untils) = allSpineTimelocks xs
         in  0 `elem` untils
@@ -607,6 +637,8 @@ recommendedValidation = \case
             ActiveFromSlot s -> ([s], [])
             ActiveUntilSlot s -> ([], [s])
             RequireAllOf ys -> allSpineTimelocks ys
+            RequireSomeOf m ys
+                | m == fromIntegral (length ys) -> allSpineTimelocks ys
             _ -> mempty
     omitTimelocks = filter (not . hasTimelocks)
 --

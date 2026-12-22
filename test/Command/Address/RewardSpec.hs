@@ -65,6 +65,14 @@ spec = describeCmd [ "address", "stake" ] $ do
         out `shouldBe` ""
         err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
 
+    it "rejects a signature-free timelock script" $ do
+        (out, err) <- cli
+            [ "address", "stake", "--network-tag", "mainnet"
+            , "active_from 0"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
     it "rejects a ledger-incompatible script (at_least 0)" $ do
         (out, err) <- cli
             [ "address", "stake", "--network-tag", "mainnet"

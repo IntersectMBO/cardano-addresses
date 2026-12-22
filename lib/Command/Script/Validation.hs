@@ -92,7 +92,7 @@ mod liftCmd = command "validate" $
             , indent 2 $ prettyText "Not validated: The script is ill-formed and is not going to be accepted by the ledger."
             , prettyText ""
             , indent 2 $ annotate bold $  pretty $ progName<>" script validate --recommended 'all [active_from 11]'"
-            , indent 2 $ prettyText "Not validated: The list inside a script is empty or only contains timelocks (which is not recommended)."
+            , indent 2 $ prettyText "Not validated: The script is ill-formed and is not going to be accepted by the ledger."
             , prettyText ""
             , indent 2 $ annotate bold $  pretty $ progName<>" script validate 'all"
             , indent 4 $ annotate bold $  prettyText "[ addr_shared_vk1wgj79fxw2vmxkp85g88nhwlflkxevd77t6wy0nsktn2f663wdcmqcd4fp3"
