@@ -109,6 +109,21 @@ spec = do
         specScriptNotValidated (NotRecommended DuplicateSignatures) RecommendedValidation
             [iii|any [ #{verKeyH1}, #{verKeyH2}, #{verKeyH2}]|]
 
+        specScriptNotValidated (NotRecommended TimelockTrap) RecommendedValidation
+            [iii|at_least 2 [all [#{verKeyH1}, active_from 100], all [#{verKeyH2}, active_until 50]]|]
+
+        specScriptNotValidated (NotRecommended TimelockTrap) RecommendedValidation
+            [iii|all [#{verKeyH1}, at_least 2 [all [#{verKeyH2}, active_from 100], all [#{verKeyH3}, active_until 50]]]|]
+
+        specScriptNotValidated (NotRecommended DuplicateSignatures) RecommendedValidation
+            [iii|at_least 2 [all [#{verKeyH1}], all [#{verKeyH1}]]|]
+
+        specScriptNotValidated (NotRecommended DuplicateSignatures) RecommendedValidation
+            [iii|at_least 2 [#{verKeyH1}, all [#{verKeyH1}]]|]
+
+        specScriptNotValidated (NotRecommended DuplicateSignatures) RecommendedValidation
+            [iii|at_least 2 [any [#{verKeyH1}, #{verKeyH2}], any [#{verKeyH1}, #{verKeyH2}]]|]
+
         specScriptNotValidated LedgerIncompatible RequiredValidation
             [iii|at_least 0 [ #{verKeyH1}, #{verKeyH2} ]|]
 
