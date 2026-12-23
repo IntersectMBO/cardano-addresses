@@ -43,6 +43,8 @@ module Cardano.Address
 
 import Prelude
 
+import Cardano.Address.Crypto
+    ( credentialHashSize )
 import Cardano.Address.Derivation
     ( Depth (..), XPub )
 import Cardano.Codec.Cbor
@@ -54,9 +56,11 @@ import Codec.Binary.Encoding
 import Control.DeepSeq
     ( NFData )
 import Control.Monad
-    ( (<=<) )
+    ( replicateM, (<=<) )
 import Data.Aeson
     ( ToJSON (..), Value (..), object, (.=) )
+import Data.Binary.Get
+    ( runGetOrFail )
 import Data.Bits
     ( Bits (testBit, (.&.)) )
 import Data.ByteString
@@ -65,10 +69,14 @@ import Data.Either.Extra
     ( eitherToMaybe )
 import Data.Kind
     ( Type )
+import Data.Maybe
+    ( fromMaybe, isJust )
 import Data.Text
     ( Text )
 import Data.Word
     ( Word32, Word8 )
+import Data.Word7
+    ( getVariableLengthNat )
 import GHC.Generics
     ( Generic )
 import GHC.Stack
@@ -79,6 +87,7 @@ import Numeric.Natural
 import qualified Cardano.Codec.Bech32.Prefixes as CIP5
 import qualified Codec.Binary.Encoding as E
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text.Encoding as T
 
 -- | An 'Address' type representing 'Cardano' addresses. Internals are
@@ -126,30 +135,55 @@ bech32With hrp = T.decodeLatin1 . encode (EBech32 hrp) . unAddress
 
 -- | Decode a bech32-encoded 'Text' into an 'Address'
 --
--- The encoded payload is wrapped as-is into an 'Address' and validated for
--- structural correctness by the style-specific inspection functions (see
--- @Cardano.Address.Style.*@) rather than here. This function only guarantees
--- that the payload decodes as bech32 and that the human-readable prefix is
--- consistent with the payload's type and network tag, i.e. @addr@, @addr_test@,
--- @stake@ or @stake_test@.
+-- The encoded payload is wrapped as-is into an 'Address'; style-specific
+-- inspection (see @Cardano.Address.Style.*@) still performs full validation
+-- (e.g. Byron/Icarus CBOR details). This function guarantees that the payload
+-- decodes as bech32, has a recognized address type with a valid length and
+-- pointer encoding, and that the human-readable prefix is consistent with the
+-- payload's type and network tag, i.e. @addr@, @addr_test@, @stake@ or
+-- @stake_test@.
 --
 -- @since 1.0.0
 fromBech32 :: Text -> Maybe Address
 fromBech32 txt = do
     (hrp, bytes) <- eitherToMaybe $ E.fromBech32 (const id) (T.encodeUtf8 txt)
-    let addr = unsafeMkAddress bytes
-    if hrp == addressHrp addr then Just addr else Nothing
+    expectedHrp <- payloadHrp bytes
+    if hrp == expectedHrp then Just (unsafeMkAddress bytes) else Nothing
 
 -- | Returns the HRP for a Shelley address, using its type and network tag.
 addressHrp :: Address -> HumanReadablePart
-addressHrp (Address bs) = case BS.uncons bs of
-    Just (w8, _)
-        | isReward w8 ->
-            if testBit w8 0 then CIP5.stake else CIP5.stake_test
-        | testBit w8 0 -> CIP5.addr
-    _ -> CIP5.addr_test
+addressHrp (Address bs) = fromMaybe CIP5.addr_test (payloadHrp bs)
+
+payloadHrp :: ByteString -> Maybe HumanReadablePart
+payloadHrp bs = case BS.uncons bs of
+    Nothing -> Nothing
+    Just (w8, rest)
+        | validHeader (w8 .&. 0xf0) rest -> Just hrp
+        | w8 == 0x82
+        , isJust (eitherToMaybe (deserialiseCbor decodeAddress bs)) -> Just hrp
+        | otherwise -> Nothing
+      where
+        hrp
+            | isReward w8 = if testBit w8 0 then CIP5.stake else CIP5.stake_test
+            | testBit w8 0 = CIP5.addr
+            | otherwise = CIP5.addr_test
+        isReward x = (x .&. 0xf0) == 0xe0 || (x .&. 0xf0) == 0xf0
   where
-    isReward w8 = (w8 .&. 0xf0) == 0xe0 || (w8 .&. 0xf0) == 0xf0
+    validHeader hdr rest
+        | hdr `elem` [0x00, 0x10, 0x20, 0x30] =
+            BS.length rest == 2 * credentialHashSize
+        | hdr == 0x40 || hdr == 0x50 = validPointer rest
+        | hdr `elem` [0x60, 0x70, 0xe0, 0xf0] =
+            BS.length rest == credentialHashSize
+        | otherwise = False
+
+    validPointer rest
+        | BS.length rest <= credentialHashSize = False
+        | otherwise = case runGetOrFail getPtr (BL.fromStrict (BS.drop credentialHashSize rest)) of
+            Right ("", _, _) -> True
+            _                -> False
+      where
+        getPtr = replicateM 3 getVariableLengthNat
 
 -- | Encoding of addresses for certain key types and backend targets.
 --
