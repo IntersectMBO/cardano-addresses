@@ -6,12 +6,21 @@ module Command.Key.ChildSpec
 
 import Prelude
 
+import Cardano.Codec.Bech32.Prefixes
+    ( acct_xvk )
+import Codec.Binary.Encoding
+    ( AbstractEncoding (..), encode )
 import Control.Monad
     ( foldM )
+import Data.Text.Encoding
+    ( decodeLatin1 )
 import Test.Hspec
     ( Spec, SpecWith, it, shouldBe, shouldContain, shouldStartWith )
 import Test.Utils
     ( cli, describeCmd )
+
+import qualified Data.ByteString as BS
+import qualified Data.Text as T
 
 spec :: Spec
 spec = describeCmd [ "key", "child" ] $ do
@@ -37,6 +46,7 @@ spec = describeCmd [ "key", "child" ] $ do
     specChildInvalidPath "from a parent account key" ["1852H/1815H/0H", "0H"]
 
     specPublicDerivationUsesSoft
+    specPublicDerivationRejectsNonCurveXPub
 
     specGovernanceWrongPaths "1852H/1815H/0H/3/1"
     specGovernanceWrongPaths "1857H/1815H/0H/3/1"
@@ -71,6 +81,15 @@ specPublicDerivationUsesSoft = it "Public derivation requires soft indexes" $ do
     err `shouldContain`
         "Couldn't derive child key. If you're trying to derive children on a \
         \PUBLIC key, you must use soft indexes only."
+
+specPublicDerivationRejectsNonCurveXPub :: SpecWith ()
+specPublicDerivationRejectsNonCurveXPub =
+    it "Public derivation rejects a non-curve public key" $ do
+        let bytes = BS.cons 0x02 $ BS.replicate 63 0
+            input = T.unpack $ decodeLatin1 $ encode (EBech32 acct_xvk) bytes
+        (out, err) <- cli [ "key", "child", "0" ] input
+        out `shouldBe` ""
+        err `shouldContain` "Couldn't derive child key."
 
 specGovernanceWrongPaths :: String -> SpecWith ()
 specGovernanceWrongPaths segments = it "Derivation requires addr_ix=0 and 1852H" $ do

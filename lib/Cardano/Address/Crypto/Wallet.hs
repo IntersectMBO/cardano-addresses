@@ -74,7 +74,7 @@ import Cardano.Address.Crypto.Wallet.Encrypted
     , encryptedCreate
     , encryptedCreateDirectWithTweak
     , encryptedDerivePrivate
-    , encryptedDerivePublic
+    , encryptedDerivePublicMaybe
     , encryptedKey
     , encryptedSign
     , unEncryptedKey
@@ -205,11 +205,9 @@ deriveXPrv ds passPhrase (XPrv ekey) n =
     XPrv (encryptedDerivePrivate ds ekey passPhrase n)
 
 deriveXPub :: DerivationScheme -> XPub -> Word32 -> Maybe XPub
-deriveXPub ds (XPub pub (ChainCode cc)) n
-    | n >= 0x80000000 = Nothing
-    | otherwise =
-        Just $ uncurry XPub $ second ChainCode
-            $ encryptedDerivePublic ds (pub, cc) n
+deriveXPub ds (XPub pub (ChainCode cc)) n =
+    (uncurry XPub . second ChainCode)
+        <$> encryptedDerivePublicMaybe ds (pub, cc) n
 
 sign
     :: (ByteArrayAccess passPhrase, ByteArrayAccess msg)

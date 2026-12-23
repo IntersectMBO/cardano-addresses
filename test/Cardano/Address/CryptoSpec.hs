@@ -10,11 +10,12 @@ module Cardano.Address.CryptoSpec
 import Prelude
 
 import Cardano.Address.Crypto
-    ( CryptoFailable (..)
+    ( ChainCode (..)
+    , CryptoFailable (..)
     , DerivationScheme (..)
     , ScrubbedBytes
     , XPrv
-    , XPub
+    , XPub (..)
     , blake2b160
     , blake2b224
     , blake2b256
@@ -269,6 +270,19 @@ spec = describe "Cardano.Address.Crypto" $ do
             let (_, xpub) = testKeyPair
             ccDeriveXPub DerivationScheme2 xpub 0x80000000
                 `shouldBe` Nothing
+
+        it "rejects a non-curve public key for both derivation schemes" $ do
+            let bad = XPub (BS.cons 0x02 $ BS.replicate 31 0)
+                    (ChainCode $ BS.replicate 32 0)
+            ccDeriveXPub DerivationScheme1 bad 0 `shouldBe` Nothing
+            ccDeriveXPub DerivationScheme2 bad 0 `shouldBe` Nothing
+            ccDeriveXPub DerivationScheme2 bad 1 `shouldBe` Nothing
+
+        it "never returns uninitialized bytes for a non-curve public key" $ do
+            let bad = XPub (BS.cons 0x02 $ BS.replicate 31 0)
+                    (ChainCode $ BS.replicate 32 0)
+            replicate 10 (ccDeriveXPub DerivationScheme2 bad 0)
+                `shouldBe` replicate 10 Nothing
 
     -- -----------------------------------------------------------
     -- CRC32 (Byron CBOR address checksum)
