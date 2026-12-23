@@ -15,16 +15,20 @@ module Cardano.Address.DerivationSpec
 
 import Prelude
 
+import Cardano.Address.Crypto
+    ( ChainCode (..), DerivationScheme (..), XPub (..) )
 import Cardano.Address.Derivation
     ( Depth (..)
     , DerivationType (..)
     , Index (..)
     , XPrv
+    , deriveXPub
     , indexFromWord32
     , nextIndex
     , sign
     , toXPub
     , verify
+    , wholeDomainIndex
     , xprvChainCode
     , xprvFromBytes
     , xprvToBytes
@@ -32,6 +36,8 @@ import Cardano.Address.Derivation
     , xpubFromBytes
     , xpubToBytes
     )
+import Control.Monad
+    ( foldM )
 import Data.ByteArray
     ( ScrubbedBytes )
 import Data.ByteString
@@ -44,6 +50,8 @@ import Test.Hspec.QuickCheck
     ( prop )
 import Test.QuickCheck
     ( Arbitrary (..), Property, counterexample, property, (===) )
+
+import qualified Data.ByteString as BS
 
 import Test.Arbitrary
     ()
@@ -76,6 +84,28 @@ spec = describe "Checking auxiliary address derivations types" $ do
             prop_chainCodeInvariance
         prop "forall xprv msg. 'verify' ('toXPub' xprv) msg ('sign' xprv msg) == 'True'"
             prop_publicKeySignature
+
+    describe "deriveXPub - invalid public keys" $ do
+        it "returns Nothing for a non-curve public key" $ do
+            let bad = XPub (BS.cons 0x02 $ BS.replicate 31 0)
+                    (ChainCode $ BS.replicate 32 0)
+                ix = wholeDomainIndex 0
+            deriveXPub DerivationScheme1 bad ix `shouldBe` Nothing
+            deriveXPub DerivationScheme2 bad ix `shouldBe` Nothing
+
+        it "stops a derivation chain on a non-curve public key" $ do
+            let bad = XPub (BS.cons 0x02 $ BS.replicate 31 0)
+                    (ChainCode $ BS.replicate 32 0)
+                ixs = map wholeDomainIndex [0, 1, 2]
+            foldM (deriveXPub DerivationScheme2) bad ixs `shouldBe` Nothing
+
+        it "returns Nothing when public key or chain code size is invalid" $ do
+            let cc = ChainCode $ BS.replicate 32 0
+                badPub = XPub (BS.replicate 31 0) cc
+                badCC = XPub (BS.replicate 32 0) (ChainCode $ BS.replicate 31 0)
+                ix = wholeDomainIndex 0
+            deriveXPub DerivationScheme2 badPub ix `shouldBe` Nothing
+            deriveXPub DerivationScheme2 badCC ix `shouldBe` Nothing
 
 {-------------------------------------------------------------------------------
                                Properties

@@ -15,11 +15,12 @@ module Cardano.Address.Crypto.Wallet.Encrypted
     , encryptedChainCode
     , encryptedDerivePrivate
     , encryptedDerivePublic
+    , encryptedDerivePublicMaybe
     ) where
 
 import Control.DeepSeq
-import Control.Monad
-    ( when )
+import Data.Maybe
+    ( fromMaybe )
 import Data.Word
 import Foreign.C.Types
 import Foreign.Ptr
@@ -160,18 +161,26 @@ encryptedDerivePublic :: DerivationScheme
                       -> (PublicKey, ChainCode)
                       -> DerivationIndex
                       -> (PublicKey, ChainCode)
-encryptedDerivePublic dscheme (pub, cc) childIndex
-    | childIndex >= 0x80000000 = error "cannot derive hardened in derive public"
+encryptedDerivePublic dscheme key childIndex =
+    fromMaybe (error "encrypted derive public: invalid public key or index")
+        $ encryptedDerivePublicMaybe dscheme key childIndex
+
+encryptedDerivePublicMaybe :: DerivationScheme
+                           -> (PublicKey, ChainCode)
+                           -> DerivationIndex
+                           -> Maybe (PublicKey, ChainCode)
+encryptedDerivePublicMaybe dscheme (pub, cc) childIndex
+    | childIndex >= 0x80000000 = Nothing
+    | BA.length pub /= publicKeySize = Nothing
+    | BA.length cc /= ccSize = Nothing
     | otherwise                = unsafePerformIO $ do
-        (newCC, newPub) <-
+        ((r, newCC), newPub) <-
                 BA.allocRet publicKeySize $ \outPub ->
-                BA.alloc ccSize           $ \outCc  ->
-                withByteArray pub        $ \ppub   ->
-                withByteArray cc         $ \pcc    -> do
-                    r <- wallet_encrypted_derive_public ppub pcc childIndex outPub outCc (dschemeToC dscheme)
-                    when (r /= 0) $
-                        error "encrypted derive public assumption about index failed"
-        return (newPub, newCC)
+                BA.allocRet ccSize        $ \outCc  ->
+                withByteArray pub         $ \ppub   ->
+                withByteArray cc          $ \pcc    ->
+                    wallet_encrypted_derive_public ppub pcc childIndex outPub outCc (dschemeToC dscheme)
+        return $ if r == 0 then Just (newPub, newCC) else Nothing
 
 -- | Get the public part of an encrypted key
 encryptedPublic :: EncryptedKey -> ByteString

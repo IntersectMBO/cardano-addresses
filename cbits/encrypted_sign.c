@@ -285,7 +285,7 @@ static void add_right(ed25519_secret_key res_key, uint8_t *z, ed25519_secret_key
 	}
 }
 
-static void add_left_public(uint8_t *out, uint8_t *z, uint8_t *in, derivation_scheme_mode mode)
+static int add_left_public(uint8_t *out, uint8_t *z, uint8_t *in, derivation_scheme_mode mode)
 {
 	ed25519_secret_key zl8;
 	ed25519_public_key pub_zl8;
@@ -302,7 +302,7 @@ static void add_left_public(uint8_t *out, uint8_t *z, uint8_t *in, derivation_sc
 
 	/* Kl = 8*Zl*B + Al */
 	cardano_crypto_ed25519_publickey(zl8, pub_zl8);
-	cardano_crypto_ed25519_point_add(pub_zl8, in, out);
+	return cardano_crypto_ed25519_point_add(pub_zl8, in, out);
 }
 
 void wallet_encrypted_derive_private
@@ -376,6 +376,9 @@ int wallet_encrypted_derive_public
 	if (index_is_hardened(index))
 		return 1;
 
+	memset(pub_out, 0, PUBLIC_KEY_SIZE);
+	memset(cc_out, 0, CHAIN_CODE_SIZE);
+
 	serialize_index32(idxBuf, index, mode);
 
 	/* calculate Z */
@@ -386,7 +389,8 @@ int wallet_encrypted_derive_public
 	HMAC_sha512_final(&hmac_ctx, z);
 
 	/* get 8 * Zl */
-	add_left_public(pub_out, z, pub_in, mode);
+	if (add_left_public(pub_out, z, pub_in, mode) != 0)
+		return -1;
 
 	/* calculate the new chain code */
 	HMAC_sha512_init(&hmac_ctx, cc_in, CHAIN_CODE_SIZE);

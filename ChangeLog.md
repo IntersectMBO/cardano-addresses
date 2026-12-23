@@ -17,6 +17,7 @@
 - Recommended script validation now detects conflicting timelocks spread across mandatory `at_least` branches and duplicate signers hidden in nested `all`/`any` wrappers.
 - `address inspect`/`address delegation`/`address pointer` (CLI and WASM inspect path) now reject bech32 addresses whose human-readable prefix does not match the payload type and network tag.
 - `Cardano.Address.fromBech32` now validates the address type nibble and payload length/pointer encoding (including reward-payload HRP confusion, empty payloads, and truncated or malformed credential/pointer payloads) instead of relying only on the HRP's network bit.
+- Public extended-key derivation now zero-initializes output buffers and propagates Ed25519 point-addition failures, returning `Nothing` for non-curve public keys instead of exposing uninitialized memory.
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 
 ### Security
