@@ -177,8 +177,8 @@ spec = describeCmd [ "address", "inspect" ] $ do
     specInspectInvalid "Wrong input size of 28" []
         "79467c69a9ac66280174d09d62575ba955748b21dec3b483a9469a65"
 
-    -- 32-byte long script hash
-    specInspectInvalid "Unknown address type" []
+    -- 33-byte long reward payload (invalid for a stake credential hash)
+    specInspectInvalid "Invalid human-readable prefix." []
         "stake_test17pshvetj09hxjcm9v9jxgunjv4ehxmr0d3hkcmmvdakx7mrgdp5xsxstuzl"
 
     -- Provided key is not the root key.

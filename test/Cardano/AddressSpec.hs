@@ -22,6 +22,7 @@ import Cardano.Address
     , fromBase58
     , fromBech32
     , unAddress
+    , unsafeMkAddress
     )
 import Cardano.Address.Derivation
     ( Depth (..), XPub )
@@ -31,14 +32,22 @@ import Cardano.Address.Style.Icarus
     ( Icarus )
 import Cardano.Codec.Bech32.Prefixes
     ( addr, addr_test, stake, stake_test )
+import Codec.Binary.Bech32
+    ( HumanReadablePart )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..), encode )
+import Control.Monad
+    ( forM_ )
+import Data.Bits
+    ( testBit, (.&.) )
 import Data.Function
     ( (&) )
 import Data.Text
     ( Text )
 import Data.Text.Encoding
     ( decodeLatin1 )
+import Data.Word
+    ( Word8 )
 import Test.Arbitrary
     ()
 import Test.Hspec
@@ -146,9 +155,114 @@ spec = describe "Text Encoding Roundtrips" $ do
         it "rejects an invalid bech32 string" $
             fromBech32 "not a bech32 address" `shouldBe` Nothing
 
+    describe "fromBech32 - payload structure validation" $ do
+        forM_
+            [ ("a reward payload with an addr prefix", rewardUnderAddr)
+            , ("an empty payload with an addr_test prefix", emptyPayload)
+            , ("a one-byte payload with an addr prefix", oneBytePayload)
+            , ("an unknown address type 8 payload", unknownType8)
+            ] $ \(name, txt) ->
+            it ("rejects " <> name) $
+                fromBech32 txt `shouldBe` Nothing
+
+        it "accepts a structurally valid enterprise payload with network tag 3" $ do
+            let bytes = BS.cons 0x63 credential
+            fromBech32 enterpriseNet3 `shouldBe` Just (unsafeMkAddress bytes)
+
+        it "accepts the valid enterprise mainnet control" $ do
+            let bytes = BS.cons 0x61 credential
+            fromBech32 validEnterpriseCtrl `shouldBe` Just (unsafeMkAddress bytes)
+            fromBech32 (encodedWith addr bytes) `shouldBe` Just (unsafeMkAddress bytes)
+
+        forM_ [0x00, 0x10, 0x20, 0x30] $ \hdr -> do
+            let bytes = BS.cons hdr (credential <> credential)
+            it ("accepts base address type " <> show (hdr `div` 16)) $
+                fromBech32 (encodedWith (expectedHrp hdr) bytes)
+                    `shouldBe` Just (unsafeMkAddress bytes)
+            it ("rejects truncated base address type " <> show (hdr `div` 16)) $
+                fromBech32 (encodedWith (expectedHrp hdr) (BS.cons hdr credential))
+                    `shouldBe` Nothing
+            it ("rejects extended base address type " <> show (hdr `div` 16)) $
+                fromBech32 (encodedWith (expectedHrp hdr)
+                    (BS.cons hdr (credential <> credential <> BS.singleton 0)))
+                    `shouldBe` Nothing
+
+        forM_ [0x40, 0x50] $ \hdr -> do
+            let validRest = credential <> "\x80\x02\x03\x04"
+                bytes = BS.cons hdr validRest
+            it ("accepts pointer address type " <> show (hdr `div` 16)) $
+                fromBech32 (encodedWith (expectedHrp hdr) bytes)
+                    `shouldBe` Just (unsafeMkAddress bytes)
+            forM_
+                [ ("missing pointer", credential)
+                , ("truncated pointer varint", credential <> "\x80")
+                , ("trailing byte after pointer", validRest <> "\x00")
+                ] $ \(name, rest) ->
+                it ("rejects " <> name <> " for pointer type " <> show (hdr `div` 16)) $
+                    fromBech32 (encodedWith (expectedHrp hdr) (BS.cons hdr rest))
+                        `shouldBe` Nothing
+
+        forM_ [0x60, 0x70, 0xe0, 0xf0] $ \hdr -> do
+            let bytes = BS.cons hdr credential
+            it ("accepts single-credential address type " <> show (hdr `div` 16)) $
+                fromBech32 (encodedWith (expectedHrp hdr) bytes)
+                    `shouldBe` Just (unsafeMkAddress bytes)
+            forM_
+                [ ("empty", BS.empty)
+                , ("short", BS.init credential)
+                , ("trailing byte", credential <> BS.singleton 0)
+                ] $ \(name, rest) ->
+                it ("rejects " <> name <> " payload for type " <> show (hdr `div` 16)) $
+                    fromBech32 (encodedWith (expectedHrp hdr) (BS.cons hdr rest))
+                        `shouldBe` Nothing
+
+        forM_ [0x80, 0x90, 0xa0, 0xb0, 0xc0, 0xd0] $ \hdr ->
+            it ("rejects unknown address type " <> show (hdr `div` 16)) $
+                fromBech32 (encodedWith (expectedHrp hdr) (BS.cons hdr (credential <> credential)))
+                    `shouldBe` Nothing
+
+        forM_ [0..15] $ \tag -> do
+            let enterpriseHdr = 0x60 + tag
+                rewardHdr = 0xe0 + tag
+                enterprise = BS.cons enterpriseHdr credential
+                reward = BS.cons rewardHdr credential
+            it ("accepts enterprise address with network tag " <> show tag) $
+                fromBech32 (encodedWith (expectedHrp enterpriseHdr) enterprise)
+                    `shouldBe` Just (unsafeMkAddress enterprise)
+            it ("rejects enterprise address with network tag " <> show tag <> " under other prefixes") $
+                forM_ (filter (/= expectedHrp enterpriseHdr) [addr, addr_test, stake, stake_test]) $ \hrp ->
+                    fromBech32 (encodedWith hrp enterprise) `shouldBe` Nothing
+            it ("accepts reward address with network tag " <> show tag) $
+                fromBech32 (encodedWith (expectedHrp rewardHdr) reward)
+                    `shouldBe` Just (unsafeMkAddress reward)
+            it ("rejects reward address with network tag " <> show tag <> " under payment prefixes") $
+                forM_ [addr, addr_test] $ \hrp ->
+                    fromBech32 (encodedWith hrp reward) `shouldBe` Nothing
+
   where
     -- CIP-5 example addresses (see Command/Address/*Spec.hs)
     mainnetAddr = "addr1v9u5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg0kvk0f"
+    rewardUnderAddr = "addr1uyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqvlf58w"
+    emptyPayload = "addr_test1yvklnf"
+    oneBytePayload = "addr1qyzgwurf"
+    enterpriseNet3 = "addr1vvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkqklmq"
+    unknownType8 = "addr1syqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnxn5ww"
+    validEnterpriseCtrl = "addr1vyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkdl5mw"
+
+    credential :: BS.ByteString
+    credential = BS.replicate 28 0
+
+    encodedWith :: HumanReadablePart -> BS.ByteString -> Text
+    encodedWith hrp = decodeLatin1 . encode (EBech32 hrp)
+
+    expectedHrp :: Word8 -> HumanReadablePart
+    expectedHrp w8
+        | isReward && testBit w8 0 = stake
+        | isReward = stake_test
+        | testBit w8 0 = addr
+        | otherwise = addr_test
+      where
+        isReward = (w8 .&. 0xf0) `elem` [0xe0, 0xf0]
     testnetAddr = "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
     stakeAddr = "stake1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tchw5z0e"
     stakeTestAddr = "stake_test1uta3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcsy7qty"
