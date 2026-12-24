@@ -260,6 +260,29 @@ spec = describe "Cardano.Address.Crypto" $ do
                     (mempty :: ScrubbedBytes) root 0x80000000
             ccUnXPrv c1 `shouldSatisfy` (/= ccUnXPrv c2)
 
+        it "soft private and public derivation agree for both schemes" $ do
+            let (root, xpub) = testKeyPair
+                check scheme ix =
+                    ccDeriveXPub scheme xpub ix
+                    `shouldBe` Just (ccToXPub (ccDeriveXPrv scheme (mempty :: ScrubbedBytes) root ix))
+            mapM_ (check DerivationScheme1) [0, 1, 42]
+            mapM_ (check DerivationScheme2) [0, 1, 42]
+
+        it "DerivationScheme2 rejects unclamped scalars" $ do
+            let mkParent firstByte lastByte =
+                    either (error . ("ccXPrv: " <>)) id $ ccXPrv $
+                        BS.cons firstByte (BS.replicate 30 0x2A <> BS.singleton lastByte)
+                        <> BS.replicate 32 0
+                        <> BS.replicate 32 0
+                        <> BS.replicate 32 0x2A
+                badLow = mkParent 0x01 0x40
+                badTop = mkParent 0x00 0x00
+                zeroKey = BS.replicate 128 0
+            ccUnXPrv (ccDeriveXPrv DerivationScheme2 mempty badLow 0) `shouldBe` zeroKey
+            ccUnXPrv (ccDeriveXPrv DerivationScheme2 mempty badTop 0) `shouldBe` zeroKey
+            ccUnXPrv (ccDeriveXPrv DerivationScheme1 mempty badLow 0)
+                `shouldSatisfy` (/= zeroKey)
+
     describe "ccDeriveXPub" $ do
         it "soft derivation (< 0x80000000) succeeds" $ do
             let (_, xpub) = testKeyPair

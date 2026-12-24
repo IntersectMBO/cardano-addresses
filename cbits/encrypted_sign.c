@@ -221,9 +221,15 @@ static int index_is_hardened(uint32_t index)
 	return (index & (1 << 31));
 }
 
+/* BIP32-Ed25519 scalar clamping invariants required by DERIVATION_V2. */
+static int is_clamped_scalar(const ed25519_secret_key sk)
+{
+	return (sk[0] & 0x07) == 0 && (sk[31] & 0xC0) == 0x40;
+}
+
 /* sk1 is zl8 and contains only 29 bytes of active data,
- * so it's not going to overflow when adding to sk2 */
-void scalar_add_no_overflow(const ed25519_secret_key sk1, const ed25519_secret_key sk2, ed25519_secret_key res)
+ * so it should not overflow when adding to a clamped sk2; reject if it does. */
+static int scalar_add_no_overflow(const ed25519_secret_key sk1, const ed25519_secret_key sk2, ed25519_secret_key res)
 {
     uint16_t r = 0; int i;
     for (i = 0; i < 32; i++) {
@@ -231,6 +237,11 @@ void scalar_add_no_overflow(const ed25519_secret_key sk1, const ed25519_secret_k
 	    res[i] = (uint8_t) r;
 	    r >>= 8;
     }
+    if (r != 0) {
+	    memset(res, 0, 32);
+	    return -1;
+    }
+    return 0;
 }
 
 static void serialize_index32(uint8_t *out, uint32_t index, derivation_scheme_mode mode)
@@ -251,7 +262,7 @@ static void serialize_index32(uint8_t *out, uint32_t index, derivation_scheme_mo
 	}
 }
 
-static void add_left(ed25519_secret_key res_key, uint8_t *z, ed25519_secret_key priv_key, derivation_scheme_mode mode)
+static int add_left(ed25519_secret_key res_key, uint8_t *z, ed25519_secret_key priv_key, derivation_scheme_mode mode)
 {
 	ed25519_secret_key zl8;
 
@@ -263,14 +274,14 @@ static void add_left(ed25519_secret_key res_key, uint8_t *z, ed25519_secret_key 
 
 		/* Kl = 8*Zl + parent(K)l */
 		cardano_crypto_ed25519_scalar_add(zl8, priv_key, res_key);
-		break;
+		return 0;
 	case DERIVATION_V2:
 		/* get 8 * Zl */
 		multiply8_v2(zl8, z, 28);
 		/* Kl = 8*Zl + parent(K)l */
-		scalar_add_no_overflow(zl8, priv_key, res_key);
-		break;
+		return scalar_add_no_overflow(zl8, priv_key, res_key);
 	}
+	return -1;
 }
 
 static void add_right(ed25519_secret_key res_key, uint8_t *z, ed25519_secret_key priv_key, derivation_scheme_mode mode)
@@ -323,6 +334,12 @@ void wallet_encrypted_derive_private
 
 	unencrypt_start(pass, pass_len, in, priv_key);
 
+	if (mode == DERIVATION_V2 && !is_clamped_scalar(priv_key)) {
+		unencrypt_stop(priv_key);
+		memset(out, 0, FULL_KEY_SIZE);
+		return;
+	}
+
 	/* calculate Z */
 	HMAC_sha512_init(&hmac_ctx, in->cc, CHAIN_CODE_SIZE);
 	if (index_is_hardened(index)) {
@@ -335,7 +352,13 @@ void wallet_encrypted_derive_private
 	HMAC_sha512_update(&hmac_ctx, idxBuf, 4);
 	HMAC_sha512_final(&hmac_ctx, z);
 
-	add_left(res_key, z, priv_key, mode);
+	if (add_left(res_key, z, priv_key, mode) != 0) {
+		unencrypt_stop(priv_key);
+		memset(res_key, 0, ENCRYPTED_KEY_SIZE);
+		memset(out, 0, FULL_KEY_SIZE);
+		clear(hmac_out, 64);
+		return;
+	}
 
 	/* Kr = Zr + parent(K)r */
 	add_right(res_key, z, priv_key, mode);
