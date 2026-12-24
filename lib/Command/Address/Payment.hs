@@ -27,7 +27,7 @@ import Cardano.Address.KeyHash
 import Cardano.Address.Script
     ( Script, scriptHashFromBytes )
 import Cardano.Address.Style.Shelley
-    ( Credential (..), shelleyTestnet )
+    ( Credential (..), shelleyMainnet )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..) )
 import Data.Text
@@ -104,8 +104,8 @@ run Cmd{networkTag,paymentScript} = do
     hPutBytes stdout (unAddress addr) (EBech32 addrHrp)
   where
     addrHrp
-        | networkTag == shelleyTestnet = CIP5.addr_test
-        | otherwise = CIP5.addr
+        | networkTag == shelleyMainnet = CIP5.addr
+        | otherwise = CIP5.addr_test
 
     allowedPrefixes =
         [ CIP5.addr_xvk

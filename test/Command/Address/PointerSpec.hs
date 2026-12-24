@@ -35,8 +35,8 @@ spec = describeCmd [ "address", "pointer" ] $ do
         \5ZRJr4rtNRXbVNfk89FCHCDR365647os9AEJ8MKZNvG7UKTpythG"
 
     specInvalidAddress
-        "addr1qdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5ewvxwdrt\
-        \70qlcpeeagscasafhffqsxy36t90ldv06wqrk2q5ggg4z"
+        "addr_test1qdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5ewvxwdrt\
+        \70qlcpeeagscasafhffqsxy36t90ldv06wqrk2qxgu0tq"
 
     specInvalidAddressHRP
         "addr_test1v9therz8fgux9ywdysrcpaclznyyvl23l2zfcery3f4m9qgasu3vz"
