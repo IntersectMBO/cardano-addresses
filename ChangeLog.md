@@ -18,6 +18,7 @@
 - `address inspect`/`address delegation`/`address pointer` (CLI and WASM inspect path) now reject bech32 addresses whose human-readable prefix does not match the payload type and network tag.
 - `Cardano.Address.fromBech32` now validates the address type nibble and payload length/pointer encoding (including reward-payload HRP confusion, empty payloads, and truncated or malformed credential/pointer payloads) instead of relying only on the HRP's network bit.
 - Public extended-key derivation now zero-initializes output buffers and propagates Ed25519 point-addition failures, returning `Nothing` for non-curve public keys instead of exposing uninitialized memory.
+- `DerivationScheme2` private derivation now checks BIP32-Ed25519 scalar clamping and detects the final carry in `scalar_add_no_overflow`, zeroing the output instead of truncating the 256-bit sum; this prevents a public/private derivation mismatch for unclamped extended private keys while preserving compatibility with Byron (`DerivationScheme1`) keys.
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 
 ### Security
