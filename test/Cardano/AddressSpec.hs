@@ -39,7 +39,7 @@ import Codec.Binary.Encoding
 import Control.Monad
     ( forM_ )
 import Data.Bits
-    ( testBit, (.&.) )
+    ( (.&.) )
 import Data.Function
     ( (&) )
 import Data.Text
@@ -165,9 +165,17 @@ spec = describe "Text Encoding Roundtrips" $ do
             it ("rejects " <> name) $
                 fromBech32 txt `shouldBe` Nothing
 
-        it "accepts a structurally valid enterprise payload with network tag 3" $ do
+        it "accepts network tag 3 only under addr_test1 (not addr1)" $ do
             let bytes = BS.cons 0x63 credential
             fromBech32 enterpriseNet3 `shouldBe` Just (unsafeMkAddress bytes)
+            bech32 (unsafeMkAddress bytes) `shouldBe` enterpriseNet3
+            fromBech32 enterpriseNet3UnderAddr `shouldBe` Nothing
+
+        it "accepts odd reserved reward network tags only under stake_test1" $ do
+            let bytes = BS.cons 0xe3 credential
+            fromBech32 rewardNet3 `shouldBe` Just (unsafeMkAddress bytes)
+            bech32 (unsafeMkAddress bytes) `shouldBe` rewardNet3
+            fromBech32 rewardNet3UnderStake `shouldBe` Nothing
 
         it "accepts the valid enterprise mainnet control" $ do
             let bytes = BS.cons 0x61 credential
@@ -245,7 +253,10 @@ spec = describe "Text Encoding Roundtrips" $ do
     rewardUnderAddr = "addr1uyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqvlf58w"
     emptyPayload = "addr_test1yvklnf"
     oneBytePayload = "addr1qyzgwurf"
-    enterpriseNet3 = "addr1vvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkqklmq"
+    enterpriseNet3 = "addr_test1vvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd6jj5z"
+    enterpriseNet3UnderAddr = "addr1vvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkqklmq"
+    rewardNet3 = "stake_test1uvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdjv2rg"
+    rewardNet3UnderStake = "stake1uvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq22ke8j"
     unknownType8 = "addr1syqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnxn5ww"
     validEnterpriseCtrl = "addr1vyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkdl5mw"
 
@@ -257,14 +268,14 @@ spec = describe "Text Encoding Roundtrips" $ do
 
     expectedHrp :: Word8 -> HumanReadablePart
     expectedHrp w8
-        | isReward && testBit w8 0 = stake
+        | isReward && (w8 .&. 0x0f) == 1 = stake
         | isReward = stake_test
-        | testBit w8 0 = addr
+        | (w8 .&. 0x0f) == 1 = addr
         | otherwise = addr_test
       where
         isReward = (w8 .&. 0xf0) `elem` [0xe0, 0xf0]
     testnetAddr = "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
-    stakeAddr = "stake1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tchw5z0e"
+    stakeAddr = "stake1u8a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tchraf0h"
     stakeTestAddr = "stake_test1uta3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcsy7qty"
     drepAddr = "drep1y2jmg4g450lced7q9n34rq6d5vjwkm0ugx6h0894u6ur92s9txn3a"
 

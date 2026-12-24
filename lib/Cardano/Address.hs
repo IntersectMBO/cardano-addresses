@@ -62,7 +62,7 @@ import Data.Aeson
 import Data.Binary.Get
     ( runGetOrFail )
 import Data.Bits
-    ( Bits (testBit, (.&.)) )
+    ( Bits ((.&.)) )
 import Data.ByteString
     ( ByteString )
 import Data.Either.Extra
@@ -164,8 +164,9 @@ payloadHrp bs = case BS.uncons bs of
         | otherwise -> Nothing
       where
         hrp
-            | isReward w8 = if testBit w8 0 then CIP5.stake else CIP5.stake_test
-            | testBit w8 0 = CIP5.addr
+            | isReward w8 =
+                if (w8 .&. 0x0f) == 1 then CIP5.stake else CIP5.stake_test
+            | (w8 .&. 0x0f) == 1 = CIP5.addr
             | otherwise = CIP5.addr_test
         isReward x = (x .&. 0xf0) == 0xe0 || (x .&. 0xf0) == 0xf0
   where

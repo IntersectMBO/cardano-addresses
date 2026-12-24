@@ -36,7 +36,7 @@ spec = describeCmd [ "address", "payment" ] $ do
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
 
     specShelleyFromXPub defaultPhrase "1852H/1815H/0H/0/0" "3"
-        "addr1vdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg0m9a08"
+        "addr_test1vdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg5ppsq9"
 
     specShelleyFromXPub defaultPhrase "1852H/1815H/0H/0/0" "testnet"
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
@@ -48,7 +48,7 @@ spec = describeCmd [ "address", "payment" ] $ do
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
 
     specShelleyFromPub defaultPhrase "1852H/1815H/0H/0/0" "3"
-        "addr1vdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg0m9a08"
+        "addr_test1vdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg5ppsq9"
 
     specShelleyFromPub defaultPhrase "1852H/1815H/0H/0/0" "testnet"
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
@@ -60,7 +60,7 @@ spec = describeCmd [ "address", "payment" ] $ do
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
 
     specShelleyFromKeyHash defaultPhrase "1852H/1815H/0H/0/0" "3"
-        "addr1vdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg0m9a08"
+        "addr_test1vdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg5ppsq9"
 
     specShelleyFromKeyHash defaultPhrase "1852H/1815H/0H/0/0" "testnet"
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
