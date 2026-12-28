@@ -562,6 +562,7 @@ recommendedValidation = \case
         when (m > fromIntegral (maxBound @Int)) $ Left BigNInRequiredSomeOf
         when (length (omitTimelocks script) < fromIntegral m) $ Left ListTooSmall
         when (hasDuplicate script) $ Left DuplicateSignatures
+        when (singleSignerSatisfies m script) $ Left DuplicateSignatures
         when (redundantTimelocks script) $ Left RedundantTimelocks
         when (m == fromIntegral (length script) && timelockTrap script) $ Left TimelockTrap
         traverse_ recommendedValidation script
@@ -595,6 +596,27 @@ recommendedValidation = \case
         sameSet a b = all (`elem` b) a && all (`elem` a) b
         tails [] = []
         tails xs'@(_ : rest) = xs' : tails rest
+
+    sigKeysOf = \case
+        RequireSignatureOf k -> [k]
+        RequireAllOf xs -> concatMap sigKeysOf xs
+        RequireAnyOf xs -> concatMap sigKeysOf xs
+        RequireSomeOf _ xs -> concatMap sigKeysOf xs
+        _ -> []
+
+    satisfiableBy k = \case
+        RequireSignatureOf k' -> k == k'
+        RequireAllOf xs -> all (satisfiableBy k) xs
+        RequireAnyOf xs -> any (satisfiableBy k) xs
+        RequireSomeOf n xs ->
+            toInteger (length (filter (satisfiableBy k) xs)) >= toInteger n
+        ActiveFromSlot _ -> True
+        ActiveUntilSlot _ -> True
+
+    singleSignerSatisfies m xs =
+        m >= 2 && any
+            (\k -> toInteger (length (filter (satisfiableBy k) xs)) >= toInteger m)
+            (L.nub (concatMap sigKeysOf xs))
     hasTimelocks = \case
         ActiveFromSlot _ -> True
         ActiveUntilSlot _ -> True

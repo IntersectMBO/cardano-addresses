@@ -700,6 +700,52 @@ spec = do
                     ]
             validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
 
+        it "duplicate signer wrapped in all inside RequireSomeOf" $ do
+            let script = RequireSomeOf 2
+                    [ RequireAllOf [verKeyHash1]
+                    , RequireAllOf [verKeyHash1]
+                    , verKeyHash2
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "single signer satisfying direct and any branches of RequireSomeOf" $ do
+            let script = RequireSomeOf 2
+                    [ verKeyHash1
+                    , RequireAnyOf [verKeyHash1, verKeyHash2]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "single signer satisfying two any branches of RequireSomeOf" $ do
+            let script = RequireSomeOf 2
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , RequireAnyOf [verKeyHash1, verKeyHash3]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "three identical wrapped signers inside at_least 3" $ do
+            let script = RequireSomeOf 3
+                    [ RequireAllOf [verKeyHash1]
+                    , RequireAllOf [verKeyHash1]
+                    , RequireAllOf [verKeyHash1]
+                    , verKeyHash2
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "honest wrapped 2-of-3 is accepted" $ do
+            let script = RequireSomeOf 2
+                    [ RequireAllOf [verKeyHash1]
+                    , RequireAllOf [verKeyHash2]
+                    , verKeyHash3
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
+        it "nested at_least requiring two signatures from one signer is accepted" $ do
+            let script = RequireSomeOf 2
+                    [ RequireSomeOf 2 [verKeyHash1, verKeyHash2]
+                    , verKeyHash1
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
         -- Three or more timelocks as direct children are redundant. The
         -- signature-bearing branch ensures the fund-loss guard does not reject
         -- the script before the recommended check is reached.
