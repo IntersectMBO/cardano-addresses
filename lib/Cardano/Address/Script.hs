@@ -617,6 +617,7 @@ recommendedValidation = \case
         m >= 2 && any
             (\k -> toInteger (length (filter (satisfiableBy k) xs)) >= toInteger m)
             (L.nub (concatMap sigKeysOf xs))
+
     hasTimelocks = \case
         ActiveFromSlot _ -> True
         ActiveUntilSlot _ -> True

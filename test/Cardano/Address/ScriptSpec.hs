@@ -746,6 +746,38 @@ spec = do
                     ]
             validateScript RecommendedValidation script `shouldBe` Right ()
 
+        it "at_least 3 with one signer and two timelocks is rejected" $ do
+            let script = RequireSomeOf 3
+                    [ verKeyHash1
+                    , ActiveFromSlot 100
+                    , ActiveUntilSlot 200
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended ListTooSmall)
+
+        it "duplicate signer and timelock cannot satisfy at_least 3" $ do
+            let script = RequireSomeOf 3
+                    [ verKeyHash1
+                    , RequireAllOf [verKeyHash1]
+                    , ActiveFromSlot 100
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended ListTooSmall)
+
+        it "single signer with timelocks hidden in all cannot satisfy at_least 3" $ do
+            let script = RequireSomeOf 3
+                    [ verKeyHash1
+                    , RequireAllOf [verKeyHash1, ActiveFromSlot 100]
+                    , RequireAllOf [verKeyHash1, ActiveUntilSlot 200]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "timelock cannot pad threshold alongside distinct signers" $ do
+            let script = RequireSomeOf 3
+                    [ verKeyHash1
+                    , verKeyHash2
+                    , ActiveFromSlot 100
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended ListTooSmall)
+
         -- Three or more timelocks as direct children are redundant. The
         -- signature-bearing branch ensures the fund-loss guard does not reject
         -- the script before the recommended check is reached.
