@@ -19,6 +19,7 @@
 - `Cardano.Address.fromBech32` now validates the address type nibble and payload length/pointer encoding (including reward-payload HRP confusion, empty payloads, and truncated or malformed credential/pointer payloads) instead of relying only on the HRP's network bit.
 - Public extended-key derivation now zero-initializes output buffers and propagates Ed25519 point-addition failures, returning `Nothing` for non-curve public keys instead of exposing uninitialized memory.
 - `DerivationScheme2` private derivation now checks BIP32-Ed25519 scalar clamping and detects the final carry in `scalar_add_no_overflow`, zeroing the output instead of truncating the 256-bit sum; this prevents a public/private derivation mismatch for unclamped extended private keys while preserving compatibility with Byron (`DerivationScheme1`) keys.
+- Shelley bech32 address HRPs now follow CIP-19 strictly: only network tag `1` is mainnet (`addr`/`stake`), while tags `0` and reserved `2..15` use `addr_test`/`stake_test` in `addressHrp`, `fromBech32`, and `address payment`/`address stake` generation. Previously only bit 0 was checked, so odd reserved tags could be presented as mainnet addresses.
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 
 ### Security

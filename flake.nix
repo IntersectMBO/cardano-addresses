@@ -30,7 +30,7 @@
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     ghc-wasm-meta = {
-      url = "gitlab:haskell-wasm/ghc-wasm-meta?host=gitlab.haskell.org";
+      url = "github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340";
       flake = true;
     };
   };

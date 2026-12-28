@@ -63,11 +63,11 @@ spec = describeCmd [ "address", "inspect" ] $ do
         "addr_test1vpu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5eg57c2qv"
 
     specInspectAddress ["Shelley", "by value", "\"address_type\": 0", "\"address_type_name\": \"base\""] []
-        "addr1qdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5ew\
-        \vxwdrt70qlcpeeagscasafhffqsxy36t90ldv06wqrk2q5ggg4z"
+        "addr_test1qdu5vlrf4xkxv2qpwngf6cjhtw542ayty80v8dyr49rf5ew\
+        \vxwdrt70qlcpeeagscasafhffqsxy36t90ldv06wqrk2qxgu0tq"
 
     specInspectAddress ["Shelley", "by pointer", "\"address_type\": 4", "\"address_type_name\": \"pointer\""] []
-        "addr1gw2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer5ph3wczvf2x4v58t"
+        "addr_test1gw2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer5ph3wczvf2djvepr"
 
     -- reward account: keyhash28
     specInspectAddress ["Shelley", "by value", "stake_key_hash", "\"address_type_name\": \"reward\""] []

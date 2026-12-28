@@ -36,13 +36,13 @@ spec = describeCmd [ "address", "stake" ] $ do
         "stake_test1ura3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcsfhtt2"
 
     specShelley defaultPhrase "1852H/1815H/0H/2/0" 3
-        "stake1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tchw5z0e"
+        "stake_test1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcskw3tr"
 
     specShelleyFromKeyHash defaultPhrase "1852H/1815H/0H/2/0" 0
         "stake_test1ura3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcsfhtt2"
 
     specShelleyFromKeyHash defaultPhrase "1852H/1815H/0H/2/0" 3
-        "stake1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tchw5z0e"
+        "stake_test1u0a3dk68y6echdmfmnvm8mej8u5truwv8ufmv830w5a45tcskw3tr"
 
     specMalformedNetwork "💩"
 
