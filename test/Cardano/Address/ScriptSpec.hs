@@ -376,6 +376,20 @@ spec = do
             let script = RequireSomeOf 0 [verKeyHash3, verKeyHash4]
             validateScript RequiredValidation script  `shouldBe` Left LedgerIncompatible
 
+        it "RequiredValidation still accepts subset overlap in all" $ do
+            let script = RequireAllOf
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , verKeyHash1
+                    ]
+            validateScript RequiredValidation script `shouldBe` Right ()
+
+        it "RequiredValidation still accepts timelock-wrapped reuse in all" $ do
+            let script = RequireAllOf
+                    [ RequireAllOf [verKeyHash1, ActiveFromSlot 100]
+                    , verKeyHash1
+                    ]
+            validateScript RequiredValidation script `shouldBe` Right ()
+
         -- A threshold satisfied solely by timelocks is rejected even when the
         -- timelocks are disjoint, because timelocks impose no signature
         -- requirement.
@@ -746,6 +760,85 @@ spec = do
                     ]
             validateScript RecommendedValidation script `shouldBe` Right ()
 
+        it "all with subset overlap between any and single signer is rejected" $ do
+            let script = RequireAllOf
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , verKeyHash1
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "all with reversed subset overlap is rejected" $ do
+            let script = RequireAllOf
+                    [ verKeyHash1
+                    , RequireAnyOf [verKeyHash1, verKeyHash2]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "all with overlapping any branches satisfiable by one signer is rejected" $ do
+            let script = RequireAllOf
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , RequireAnyOf [verKeyHash1, verKeyHash3]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "all with timelock-wrapped branch and bare signer is rejected" $ do
+            let script = RequireAllOf
+                    [ RequireAllOf [verKeyHash1, ActiveFromSlot 100]
+                    , verKeyHash1
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "at_least 2 with any subset overlap is rejected" $ do
+            let script = RequireSomeOf 2
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , verKeyHash1
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "at_least 2 with nested at_least subset overlap is rejected" $ do
+            let script = RequireSomeOf 2
+                    [ RequireSomeOf 1 [verKeyHash1, verKeyHash2]
+                    , verKeyHash1
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "at_least 2 with timelock-wrapped reuse is rejected" $ do
+            let script = RequireSomeOf 2
+                    [ RequireAllOf [verKeyHash1, ActiveFromSlot 100]
+                    , verKeyHash1
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "at_least 1 with overlapping any branches is accepted" $ do
+            let script = RequireSomeOf 1
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , RequireAnyOf [verKeyHash1, verKeyHash3]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
+        it "timelock plus distinct signers in all is accepted" $ do
+            let script = RequireAllOf
+                    [ verKeyHash1
+                    , verKeyHash2
+                    , ActiveFromSlot 100
+                    , ActiveUntilSlot 200
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
+        it "nested timelock with distinct signer in all is accepted" $ do
+            let script = RequireAllOf
+                    [ RequireAllOf [verKeyHash1, ActiveFromSlot 100]
+                    , verKeyHash2
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
+        it "non-overlapping any branches in all is accepted" $ do
+            let script = RequireAllOf
+                    [ RequireAnyOf [verKeyHash1, verKeyHash2]
+                    , RequireAnyOf [verKeyHash3, verKeyHash4]
+                    ]
+            validateScript RecommendedValidation script `shouldBe` Right ()
+
         it "at_least 3 with one signer and two timelocks is rejected" $ do
             let script = RequireSomeOf 3
                     [ verKeyHash1
@@ -965,8 +1058,31 @@ spec = do
             validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended DuplicateSignatures)
 
         it "duplicate content in RequireSomeOf" $ do
-            let scriptTemplate = ScriptTemplate cosigners' (RequireSomeOf 1 [cosigner1, cosigner2, cosigner1,cosigner0, cosigner3 ])
+            let scriptTemplate = ScriptTemplate cosigners' (RequireSomeOf 1 [cosigner1, cosigner2, cosigner1, cosigner0, cosigner3 ])
             validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Left (WrongScript $ NotRecommended DuplicateSignatures)
+
+        it "subset cosigner reuse in all is rejected with distinct xpubs" $ do
+            let scriptTemplate = ScriptTemplate cosigners'
+                    (RequireAllOf [RequireAnyOf [cosigner0, cosigner1], cosigner0])
+            validateScriptTemplate RecommendedValidation scriptTemplate
+                `shouldBe` Left (WrongScript $ NotRecommended DuplicateSignatures)
+
+        it "timelock-wrapped cosigner reuse in all is rejected with distinct xpubs" $ do
+            let scriptTemplate = ScriptTemplate cosigners'
+                    (RequireAllOf [RequireAllOf [cosigner0, ActiveFromSlot 100], cosigner0])
+            validateScriptTemplate RecommendedValidation scriptTemplate
+                `shouldBe` Left (WrongScript $ NotRecommended DuplicateSignatures)
+
+        it "subset cosigner reuse in at_least 2 is rejected with distinct xpubs" $ do
+            let scriptTemplate = ScriptTemplate cosigners'
+                    (RequireSomeOf 2 [RequireAnyOf [cosigner0, cosigner1], cosigner0])
+            validateScriptTemplate RecommendedValidation scriptTemplate
+                `shouldBe` Left (WrongScript $ NotRecommended DuplicateSignatures)
+
+        it "threshold-1 overlap of cosigners is accepted" $ do
+            let scriptTemplate = ScriptTemplate cosigners'
+                    (RequireSomeOf 1 [RequireAnyOf [cosigner0, cosigner1], RequireAnyOf [cosigner0, cosigner2], cosigner3])
+            validateScriptTemplate RecommendedValidation scriptTemplate `shouldBe` Right ()
 
         it "duplicate in nested" $ do
             let scriptTemplate = ScriptTemplate cosigners' (RequireSomeOf 1
@@ -1214,6 +1330,22 @@ spec = do
         it "duplicate content in RequireSomeOf" $ do
             let script = RequireSomeOf 1 [cosigner1, cosigner2, cosigner1]
             validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "subset cosigner reuse in all is rejected" $ do
+            let script = RequireAllOf [RequireAnyOf [cosigner0, cosigner1], cosigner0]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "timelock-wrapped cosigner reuse in all is rejected" $ do
+            let script = RequireAllOf [RequireAllOf [cosigner0, ActiveFromSlot 100], cosigner0]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Left (NotRecommended DuplicateSignatures)
+
+        it "timelock plus single distinct cosigner in all is accepted" $ do
+            let script = RequireAllOf [cosigner0, ActiveFromSlot 100, ActiveUntilSlot 200]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Right ()
+
+        it "nested timelock with distinct cosigner in all is accepted" $ do
+            let script = RequireAllOf [RequireAllOf [cosigner0, ActiveFromSlot 100], cosigner1]
+            validateScriptOfTemplate RecommendedValidation script `shouldBe` Right ()
 
         it "duplicate in nested" $ do
             let script = RequireSomeOf 1
