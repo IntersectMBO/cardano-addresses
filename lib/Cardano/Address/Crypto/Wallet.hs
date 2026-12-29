@@ -56,9 +56,11 @@ import qualified Crypto.PubKey.Ed25519 as Ed25519
 import Data.ByteArray
     ( ByteArrayAccess, convert )
 import qualified Data.ByteArray as BA
-    ( append, length, splitAt )
+    ( all, append, length, splitAt )
 import Data.ByteString
     ( ByteString )
+import qualified Data.ByteString as BS
+    ( replicate )
 import qualified Data.ByteString.Char8 as B8
 import Data.Hashable
     ( Hashable )
