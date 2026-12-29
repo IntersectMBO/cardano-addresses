@@ -1,4 +1,5 @@
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- | Vendored from @cardano-crypto@ (Apache-2.0).
 module Cardano.Address.Crypto.Wallet.Encrypted
@@ -32,6 +33,7 @@ import Data.ByteArray
 import qualified Data.ByteArray as BA
 import Data.ByteString
     ( ByteString )
+import qualified Data.ByteString as BS
 import System.IO.Unsafe
 
 import Cardano.Address.Crypto.Wallet.Types
@@ -152,10 +154,17 @@ encryptedDerivePrivate :: (ByteArrayAccess passphrase)
                        -> DerivationIndex
                        -> EncryptedKey
 encryptedDerivePrivate dscheme (EncryptedKey parent) pass childIndex =
-    EncryptedKey $ BA.allocAndFreeze totalKeySize $ \ekey ->
-        withByteArray pass   $ \ppass   ->
-        withByteArray parent $ \pparent ->
-            wallet_encrypted_derive_private pparent ppass (fromIntegral $ BA.length pass) childIndex ekey (dschemeToC dscheme)
+    let kbs :: ByteString
+        kbs = BA.allocAndFreeze totalKeySize $ \ekey ->
+            withByteArray pass   $ \ppass   ->
+            withByteArray parent $ \pparent ->
+                wallet_encrypted_derive_private pparent ppass (fromIntegral $ BA.length pass) childIndex ekey (dschemeToC dscheme)
+    -- C layer zeroes the whole 128-byte key on invalid V2 derivation
+    -- (unclamped scalar or scalar addition carry). Reject it explicitly so
+    -- callers never treat a sentinel zero key as valid key material.
+     in if dscheme == DerivationScheme2 && kbs == BS.replicate totalKeySize 0
+            then error "encryptedDerivePrivate: invalid DerivationScheme2 parent extended private key"
+            else EncryptedKey kbs
 
 encryptedDerivePublic :: DerivationScheme
                       -> (PublicKey, ChainCode)

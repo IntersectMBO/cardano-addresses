@@ -43,10 +43,12 @@ import Cardano.Address.Derivation
     ( hashCredential, hashWalletId )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..), encode )
+import Control.Exception
+    ( evaluate )
 import Data.ByteString
     ( ByteString )
 import Test.Hspec
-    ( Spec, describe, it, shouldBe, shouldSatisfy )
+    ( Spec, anyErrorCall, describe, it, shouldBe, shouldSatisfy, shouldThrow )
 
 import qualified Data.ByteArray as BA
 import qualified Data.ByteArray.Encoding as BAE
@@ -277,11 +279,12 @@ spec = describe "Cardano.Address.Crypto" $ do
                         <> BS.replicate 32 0x2A
                 badLow = mkParent 0x01 0x40
                 badTop = mkParent 0x00 0x00
-                zeroKey = BS.replicate 128 0
-            ccUnXPrv (ccDeriveXPrv DerivationScheme2 mempty badLow 0) `shouldBe` zeroKey
-            ccUnXPrv (ccDeriveXPrv DerivationScheme2 mempty badTop 0) `shouldBe` zeroKey
+            evaluate (ccUnXPrv (ccDeriveXPrv DerivationScheme2 mempty badLow 0))
+                `shouldThrow` anyErrorCall
+            evaluate (ccUnXPrv (ccDeriveXPrv DerivationScheme2 mempty badTop 0))
+                `shouldThrow` anyErrorCall
             ccUnXPrv (ccDeriveXPrv DerivationScheme1 mempty badLow 0)
-                `shouldSatisfy` (/= zeroKey)
+                `shouldSatisfy` (/= BS.replicate 128 0)
 
     describe "ccDeriveXPub" $ do
         it "soft derivation (< 0x80000000) succeeds" $ do
