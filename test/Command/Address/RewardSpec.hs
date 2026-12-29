@@ -81,6 +81,30 @@ spec = describeCmd [ "address", "stake" ] $ do
         out `shouldBe` ""
         err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
 
+    it "rejects a ledger-incompatible script (hidden empty all)" $ do
+        (out, err) <- cli
+            [ "address", "stake", "--network-tag", "mainnet"
+            , "any [all [], stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a ledger-incompatible script (any with active_from 0)" $ do
+        (out, err) <- cli
+            [ "address", "stake", "--network-tag", "mainnet"
+            , "any [active_from 0, stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a script mixing payment and stake key roles" $ do
+        (out, err) <- cli
+            [ "address", "stake", "--network-tag", "mainnet"
+            , "all [stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5, addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq]"
+            ] ""
+        out `shouldBe` ""
+        err `shouldContain` "All keys of a script must have the same role"
+
 specShelley :: [String] -> String -> Int -> String -> SpecWith ()
 specShelley phrase path networkTag want = it ("golden shelley (payment) " <> path) $ do
     out <- cli [ "key", "from-recovery-phrase", "shelley" ] (unwords phrase)
