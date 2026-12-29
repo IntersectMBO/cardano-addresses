@@ -64,6 +64,30 @@ spec = describeCmd [ "address", "delegation" ] $ do
         out `shouldBe` ""
         err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
 
+    it "rejects a ledger-incompatible script (at_least 0)" $ do
+        (out, err) <- cli
+            [ "address", "delegation"
+            , "at_least 0 [stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] defaultAddrMainnet
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a ledger-incompatible script (hidden empty all)" $ do
+        (out, err) <- cli
+            [ "address", "delegation"
+            , "any [all [], stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] defaultAddrMainnet
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    it "rejects a ledger-incompatible script (any with active_from 0)" $ do
+        (out, err) <- cli
+            [ "address", "delegation"
+            , "any [active_from 0, stake_shared_vkh1nqc00hvlc6cq0sfhretk0rmzw8dywmusp8retuqnnxzajtzhjg5]"
+            ] defaultAddrMainnet
+        out `shouldBe` ""
+        err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
     specMalformedAddress "💩"
 
     specMalformedAddress "\NUL"

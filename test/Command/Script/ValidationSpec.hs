@@ -31,6 +31,32 @@ spec = do
         specScriptValidatedFromStdin RequiredValidation
             [iii|at_least 2 [ #{verKeyH1}, #{verKeyH2}, #{verKeyH3} ]|]
 
+        specScriptValidatedFromStdin RequiredValidation
+            (verKeyH1 <> "\n")
+
+        specScriptValidatedFromStdin RequiredValidation
+            ("all [\n  " <> verKeyH1 <> ",\n  " <> verKeyH2 <> "\n]\n")
+
+        -- Stdin is consumed in full: trailing lines or extra scripts must not
+        -- be silently ignored after a valid first line.
+        it "rejects stdin where a safe first line is followed by at_least 0 (required)" $ do
+            (out, err) <- cli ["script", "validate", "--required"]
+                ("all [" <> verKeyH1 <> "]\nat_least 0 [" <> verKeyH1 <> "]\n")
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
+        it "rejects stdin where a safe first line is followed by at_least 0 (recommended)" $ do
+            (out, err) <- cli ["script", "validate", "--recommended"]
+                ("all [" <> verKeyH1 <> "]\nat_least 0 [" <> verKeyH1 <> "]\n")
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
+        it "rejects stdin with trailing non-whitespace after a complete script" $ do
+            (out, err) <- cli ["script", "validate"]
+                (verKeyH1 <> "\nextra\n")
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
         specScriptValidated RequiredValidation
             [iii|at_least 2 [ #{verKeyH1}, #{verKeyH2}, #{verKeyH3} ]|]
 

@@ -46,9 +46,12 @@ import Options.Applicative.Help.Pretty
 import Options.Applicative.Script
     ( levelOpt, scriptArg, scriptReader )
 import System.IO
-    ( getLine, stdout )
+    ( stdout )
 import System.IO.Extra
     ( hPutString, progName )
+
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 
 data Cmd = Cmd
     { script :: Maybe (Script KeyHash)
@@ -61,7 +64,7 @@ mod liftCmd = command "validate" $
         <> progDesc "Validate a script"
         <> header "Choose a required (default) or recommended validation of a script."
         <> footerDoc (Just $ vsep
-            [ prettyText "The script is taken as argument, or read from stdin when omitted. To have required validation pass '--required' or nothing."
+            [ prettyText "The script is taken as argument, or read from all of stdin when omitted. To have required validation pass '--required' or nothing."
             , prettyText "To have recommended validation pass '--recommended'. Recommended validation adds more validations"
             , prettyText "on top of the required one, in particular:"
             , prettyText " - check if 'all' is non-empty or contains only timelocks"
@@ -116,7 +119,11 @@ mod liftCmd = command "validate" $
 
 run :: Cmd -> IO ()
 run Cmd{script=mScript,validationLevel} = do
-    scr <- maybe (getLine >>= either fail pure . scriptReader) pure mScript
+    scr <- maybe readScriptFromStdin pure mScript
     case validateScript (fromMaybe RequiredValidation validationLevel) scr of
         Left err -> fail $ "Not validated: " <> prettyErrValidateScript err
         Right _ -> hPutString stdout "Validated."
+  where
+    readScriptFromStdin = do
+        input <- TIO.getContents
+        either fail pure (scriptReader (T.unpack (T.strip input)))

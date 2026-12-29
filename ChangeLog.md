@@ -13,6 +13,7 @@
 ### Security
 
 - `address payment`/`address stake`/`address delegation` now reject scripts that fail required validation (e.g. ledger-incompatible scripts satisfiable without a signature) instead of emitting a fundable address.
+- `script validate` now reads and consumes all of stdin (rather than only the first line) when validating a script from stdin, so trailing lines or extra scripts are not silently ignored.
 - Required script validation now rejects scripts that can be satisfied without any signature, including timelock-only scripts and nested empty `all` subterms.
 - Recommended script validation now detects conflicting timelocks spread across mandatory `at_least` branches and duplicate signers hidden in nested `all`/`any` wrappers. It also rejects `at_least m` scripts where a single signer can satisfy `m` branches through nested `all`/`any` wrappers (e.g. `at_least 2 [A, any [A, B]]`) and `all` scripts satisfiable by a single signer despite having multiple non-timelock branches (e.g. `all [any [A, B], A]`, including timelock-wrapped branches and script templates).
 - JSON parsing of scripts and cosigner templates now rejects objects carrying more than one constructor key (e.g. both `all` and `any`, or `all` and `active_from`) instead of silently keeping only one branch.
