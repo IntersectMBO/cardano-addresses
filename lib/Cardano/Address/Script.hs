@@ -82,7 +82,7 @@ import Data.Aeson
     , (.=)
     )
 import Data.Aeson.Key
-    ( fromText, toText )
+    ( Key, fromText, toText )
 import Data.Aeson.Types
     ( Parser )
 import Data.Bifunctor
@@ -855,7 +855,12 @@ instance ToJSON elem => ToJSON (Script elem) where
 
 instance FromJSON (Script KeyHash) where
     parseJSON v =
-        fromScriptJson parseKey backtrack v
+        fromScriptJson
+            scriptKeys
+            "Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            parseKey
+            backtrack
+            v
       where
         parseKey = withText "Script KeyHash" $
             either
@@ -876,34 +881,50 @@ instance FromJSON (Script KeyHash) where
                 mAny  <- o .:? "any"  :: Parser (Maybe Value)
                 mAll  <- o .:? "all"  :: Parser (Maybe Value)
                 mSome <- o .:? "some" :: Parser (Maybe Value)
-                case (mAny, mAll, mSome) of
-                    (Just{}, Nothing, Nothing)  -> parseAnyOf v
-                    (Nothing, Just{}, Nothing)  -> parseAllOf v
-                    (Nothing, Nothing, Just{})  -> parseAtLeast v
-                    (Nothing, Nothing, Nothing) -> fail
-                        "Found object with unknown key. Expecting 'any', 'all' or 'some'"
-                    (      _,       _,      _)  -> fail
-                        "Found multiple keys 'any', 'all' and/or 'some' at the same level"
+                mFrom <- o .:? "active_from" :: Parser (Maybe Value)
+                mUntil <- o .:? "active_until" :: Parser (Maybe Value)
+                case (mAny, mAll, mSome, mFrom, mUntil) of
+                    (Just{}, Nothing, Nothing, Nothing, Nothing) -> parseAnyOf v
+                    (Nothing, Just{}, Nothing, Nothing, Nothing) -> parseAllOf v
+                    (Nothing, Nothing, Just{}, Nothing, Nothing) -> parseAtLeast v
+                    (Nothing, Nothing, Nothing, Just{}, Nothing) -> parseActiveFrom v
+                    (Nothing, Nothing, Nothing, Nothing, Just{}) -> parseActiveUntil v
+                    (Nothing, Nothing, Nothing, Nothing, Nothing) -> fail
+                        "Found object with unknown key. Expecting 'any', 'all', 'some', 'active_from' or 'active_until'"
+                    _ -> fail
+                        "Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
             String{} ->
                 parseKey v
             _ ->
                 Json.typeMismatch "Object or String" v
 
+scriptKeys :: [Key]
+scriptKeys = ["any", "all", "some", "active_from", "active_until"]
+
 fromScriptJson
     :: FromJSON (Script elem)
-    => (Value -> Parser (Script elem))
+    => [Key]
+    -> String
+    -> (Value -> Parser (Script elem))
     -> (Value -> Parser (Script elem))
     -> Value
     -> Parser (Script elem)
-fromScriptJson parseElem backtrack v =
-    asum
-        [ parseElem v
-        , parseAnyOf v
-        , parseAllOf v
-        , parseAtLeast v
-        , parseActiveFrom v
-        , parseActiveUntil v
-        ] <|> backtrack v
+fromScriptJson recognizedKeys multiKeyErr parseElem backtrack v = case v of
+    Object o -> do
+        let present = filter (`KeyMap.member` o) recognizedKeys
+        when (length present > 1) $ fail multiKeyErr
+        parseOne
+    _ -> parseOne
+  where
+    parseOne =
+        asum
+            [ parseElem v
+            , parseAnyOf v
+            , parseAllOf v
+            , parseAtLeast v
+            , parseActiveFrom v
+            , parseActiveUntil v
+            ] <|> backtrack v
 
 parseAnyOf
     :: FromJSON (Script elem)
@@ -991,7 +1012,13 @@ instance ToJSON ScriptTemplate where
             , encodeXPub xpub )
 
 instance FromJSON (Script Cosigner) where
-    parseJSON v = fromScriptJson parserCosigner backtrack v
+    parseJSON v =
+        fromScriptJson
+            scriptKeys
+            "Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            parserCosigner
+            backtrack
+            v
       where
         parserCosigner o = do
             cosigner <- parseJSON @Cosigner o
@@ -1001,16 +1028,18 @@ instance FromJSON (Script Cosigner) where
                 mAny  <- o .:? "any"  :: Parser (Maybe Value)
                 mAll  <- o .:? "all"  :: Parser (Maybe Value)
                 mSome <- o .:? "some" :: Parser (Maybe Value)
-                mCos <- o .:? "cosigner" :: Parser (Maybe Value)
-                case (mAny, mAll, mSome, mCos) of
-                    (Just{}, Nothing, Nothing, Nothing)  -> parseAnyOf v
-                    (Nothing, Just{}, Nothing, Nothing)  -> parseAllOf v
-                    (Nothing, Nothing, Just{}, Nothing)  -> parseAtLeast v
-                    (Nothing, Nothing, Nothing, Just{})  -> parserCosigner v
-                    (Nothing, Nothing, Nothing, Nothing) -> fail
-                        "Found object with unknown key. Expecting 'any', 'all', 'some' or 'cosigner'"
-                    (      _,       _,      _,       _)  -> fail
-                        "Found multiple keys 'any', 'all', 'cosigner' and/or 'some' at the same level"
+                mFrom <- o .:? "active_from" :: Parser (Maybe Value)
+                mUntil <- o .:? "active_until" :: Parser (Maybe Value)
+                case (mAny, mAll, mSome, mFrom, mUntil) of
+                    (Just{}, Nothing, Nothing, Nothing, Nothing) -> parseAnyOf v
+                    (Nothing, Just{}, Nothing, Nothing, Nothing) -> parseAllOf v
+                    (Nothing, Nothing, Just{}, Nothing, Nothing) -> parseAtLeast v
+                    (Nothing, Nothing, Nothing, Just{}, Nothing) -> parseActiveFrom v
+                    (Nothing, Nothing, Nothing, Nothing, Just{}) -> parseActiveUntil v
+                    (Nothing, Nothing, Nothing, Nothing, Nothing) -> fail
+                        "Found object with unknown key. Expecting 'any', 'all', 'some', 'active_from' or 'active_until'"
+                    _ -> fail
+                        "Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
             String{} -> parserCosigner v
             _ ->
                 Json.typeMismatch "Object or String" v

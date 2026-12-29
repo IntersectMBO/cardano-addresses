@@ -1557,12 +1557,37 @@ spec = do
                 `shouldBe` Left err
 
         it "Multiple keys" $ do
-            let err = "Error in $: Found multiple keys 'any', 'all' and/or 'some' at the same level"
+            let err = "Error in $: Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
             Json.eitherDecode @(Script KeyHash) "{ \"all\": [null], \"some\": {} }"
                 `shouldBe` Left err
 
+        it "rejects mixed all/any object instead of silently dropping a branch (Script KeyHash)" $ do
+            let json = "{ \"all\": [\"addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq\"], \"any\": [\"addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq\"] }"
+                err = "Error in $: Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            Json.eitherDecode @(Script KeyHash) json `shouldBe` Left err
+
+        it "rejects mixed all/active_from object (Script KeyHash)" $ do
+            let json = "{ \"all\": [\"addr_shared_vkh1zxt0uvrza94h3hv4jpv0ttddgnwkvdgeyq8jf9w30mcs6y8w3nq\"], \"active_from\": 100 }"
+                err = "Error in $: Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            Json.eitherDecode @(Script KeyHash) json `shouldBe` Left err
+
+        it "rejects mixed all/any object instead of silently dropping a branch (Script Cosigner)" $ do
+            let json = "{ \"all\": [\"cosigner#0\", \"cosigner#1\"], \"any\": [\"cosigner#1\"] }"
+                err = "Error in $: Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            Json.eitherDecode @(Script Cosigner) json `shouldBe` Left err
+
+        it "rejects mixed all/any with garbage conflicting value (Script Cosigner)" $ do
+            let json = "{ \"all\": [\"cosigner#0\"], \"any\": 123 }"
+                err = "Error in $: Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            Json.eitherDecode @(Script Cosigner) json `shouldBe` Left err
+
+        it "rejects mixed some/any object (Script Cosigner)" $ do
+            let json = "{ \"some\": {\"at_least\": 1, \"from\": [\"cosigner#0\"]}, \"any\": [\"cosigner#1\"] }"
+                err = "Error in $: Found multiple keys 'any', 'all', 'some', 'active_from' and/or 'active_until' at the same level"
+            Json.eitherDecode @(Script Cosigner) json `shouldBe` Left err
+
         it "Unknown keys" $ do
-            let err = "Error in $: Found object with unknown key. Expecting 'any', 'all' or 'some'"
+            let err = "Error in $: Found object with unknown key. Expecting 'any', 'all', 'some', 'active_from' or 'active_until'"
             Json.eitherDecode @(Script KeyHash) "{ \"patate\": {} }"
                 `shouldBe` Left err
 
