@@ -544,11 +544,14 @@ recommendedValidation = \case
     RequireSignatureOf _ -> pure ()
 
     RequireAllOf script -> do
-        when (L.null (omitTimelocks script)) $ Left EmptyList
+        let nonTimelockBranches = omitTimelocks script
+        when (L.null nonTimelockBranches) $ Left EmptyList
         when (hasDuplicate script) $ Left DuplicateSignatures
         when (redundantTimelocks script) $ Left RedundantTimelocks
         when (timelockTrap script) $ Left TimelockTrap
         traverse_ recommendedValidation script
+        when (singleSignerSatisfies (fromIntegral (length nonTimelockBranches)) nonTimelockBranches) $
+            Left DuplicateSignatures
 
     RequireAnyOf script -> do
         when (hasDuplicate script) $ Left DuplicateSignatures
