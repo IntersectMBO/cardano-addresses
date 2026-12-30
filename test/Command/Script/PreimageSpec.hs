@@ -12,6 +12,8 @@ import Cardano.Address.Script
     ( ErrValidateScript (..), prettyErrValidateScript )
 import Data.String.Interpolate
     ( iii )
+import System.Exit
+    ( ExitCode (..) )
 import Test.Hspec
     ( Spec, SpecWith, it, shouldBe, shouldContain )
 import Test.Utils
@@ -31,6 +33,37 @@ spec = do
         specScriptPreimageFromStdin
             "008201818200581c1196fe3062e96b78dd959058f5adad44dd663519200f2495d17ef10d"
             [iii|all [ #{verKeyH1} ]|]
+
+        specScriptPreimageFromStdin
+            "008201838200581c1196fe3062e96b78dd959058f5adad44dd663519200f2495d17ef10\
+            \d8200581c2445facc08d975d9d965d360dbe0fa63688ccc8f70fd7e1f01135380820058\
+            \1cf51d0d9716bee309bb109f954ac488e1b3c06fcc28f56fe906a7ae74"
+            ("all [\n  " <> verKeyH1 <> ",\n  " <> verKeyH2 <> ",\n  "
+                <> verKeyH3 <> "\n]\n")
+
+        specScriptPreimageFromStdin
+            "008201818200581c1196fe3062e96b78dd959058f5adad44dd663519200f2495d17ef10d"
+            ("\n  all [" <> verKeyH1 <> "]\n\n  \n")
+
+        it "rejects stdin with trailing non-whitespace after a complete script" $ do
+            (code, out, err) <- cli ["script", "preimage"]
+                (verKeyH1 <> "\nextra\n")
+            code `shouldBe` ExitFailure 1
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
+        it "rejects stdin where a valid first line is followed by another script" $ do
+            (code, out, err) <- cli ["script", "preimage"]
+                ("all [" <> verKeyH1 <> "]\nat_least 0 [" <> verKeyH1 <> "]\n")
+            code `shouldBe` ExitFailure 1
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
+        it "rejects empty stdin" $ do
+            (code, out, err) <- cli ["script", "preimage"] ""
+            code `shouldBe` ExitFailure 1
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
 
         specScriptPreimageProper
             "008201838200581c1196fe3062e96b78dd959058f5adad44dd663519200f2495d17ef10\

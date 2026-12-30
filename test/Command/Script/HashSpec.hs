@@ -12,6 +12,8 @@ import Cardano.Address.Script
     ( ErrValidateScript (..), prettyErrValidateScript )
 import Data.String.Interpolate
     ( iii )
+import System.Exit
+    ( ExitCode (..) )
 import Test.Hspec
     ( Spec, SpecWith, it, shouldBe, shouldContain )
 import Test.Utils
@@ -28,6 +30,33 @@ spec = do
 
         specScriptHashFromStdin "script1ugvvxx2vrajnx7q4y8a3mtjgrms8a3c85zz5hjvwa2gpqpkhpzq"
             [iii|all [ #{verKeyH1} ]|]
+
+        specScriptHashFromStdin "script1s7uwytqrwv63wp8e8cu7jz7j0nmqfcw3lmeh8u8dujmkvafpkpf"
+            ("all [\n  " <> verKeyH1 <> ",\n  " <> verKeyH2 <> ",\n  "
+                <> verKeyH3 <> "\n]\n")
+
+        specScriptHashFromStdin "script1ugvvxx2vrajnx7q4y8a3mtjgrms8a3c85zz5hjvwa2gpqpkhpzq"
+            ("\n  all [" <> verKeyH1 <> "]\n\n  \n")
+
+        it "rejects stdin with trailing non-whitespace after a complete script" $ do
+            (code, out, err) <- cli ["script", "hash"]
+                (verKeyH1 <> "\nextra\n")
+            code `shouldBe` ExitFailure 1
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
+        it "rejects stdin where a valid first line is followed by another script" $ do
+            (code, out, err) <- cli ["script", "hash"]
+                ("all [" <> verKeyH1 <> "]\nat_least 0 [" <> verKeyH1 <> "]\n")
+            code `shouldBe` ExitFailure 1
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
+
+        it "rejects empty stdin" $ do
+            (code, out, err) <- cli ["script", "hash"] ""
+            code `shouldBe` ExitFailure 1
+            out `shouldBe` ""
+            err `shouldContain` prettyErrValidateScript Malformed
 
         specScriptHashProper "script1s7uwytqrwv63wp8e8cu7jz7j0nmqfcw3lmeh8u8dujmkvafpkpf"
             [iii|all [ #{verKeyH1}, #{verKeyH2}, #{verKeyH3} ]|]

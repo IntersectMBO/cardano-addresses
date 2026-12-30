@@ -41,9 +41,12 @@ import Options.Applicative.Help.Pretty
 import Options.Applicative.Script
     ( scriptArg, scriptReader )
 import System.IO
-    ( getLine, stdout )
+    ( stdout )
 import System.IO.Extra
     ( hPutBytes, progName )
+
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 
 newtype Cmd = Cmd
     { script :: Maybe (Script KeyHash)
@@ -55,7 +58,7 @@ mod liftCmd = command "preimage" $
         <> progDesc "Create a script preimage"
         <> header "Create a script preimage that is CBOR-encoded script."
         <> footerDoc (Just $ vsep
-            [ prettyText "The script is taken as argument, or read from stdin when omitted."
+            [ prettyText "The script is taken as argument, or read from all of stdin when omitted."
             , prettyText ""
             , prettyText "Example:"
             , indent 2 $ annotate bold $ pretty $ progName<>" script preimage 'all "
@@ -79,5 +82,9 @@ mod liftCmd = command "preimage" $
 
 run :: Cmd -> IO ()
 run Cmd{script=mScript} = do
-    scr <- maybe (getLine >>= either fail pure . scriptReader) pure mScript
+    scr <- maybe readScriptFromStdin pure mScript
     hPutBytes stdout (serializeScript scr) EBase16
+  where
+    readScriptFromStdin = do
+        input <- TIO.getContents
+        either fail pure (scriptReader (T.unpack (T.strip input)))
