@@ -48,12 +48,13 @@ import Options.Applicative.Help.Pretty
 import Options.Applicative.Script
     ( scriptArg, scriptReader )
 import System.IO
-    ( getLine, stdout )
+    ( stdout )
 import System.IO.Extra
     ( hPutStringNoNewLn, progName )
 
 import qualified Data.List as L
 import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 
 data Cmd = Cmd
     { script :: Maybe (Script KeyHash)
@@ -66,7 +67,7 @@ mod liftCmd = command "hash" $
         <> progDesc "Create a script hash"
         <> header "Create a script hash that can be used in stake or payment credential in address and act as a governance credential."
         <> footerDoc (Just $ vsep
-            [ prettyText "The script is taken as argument, or read from stdin when omitted."
+            [ prettyText "The script is taken as argument, or read from all of stdin when omitted."
             , prettyText ""
             , prettyText "Example:"
             , indent 2 $ annotate bold $ pretty $ progName<>" script hash 'all "
@@ -85,7 +86,7 @@ mod liftCmd = command "hash" $
 
 run :: Cmd -> IO ()
 run Cmd{script=mScript,govType} = do
-    scr <- maybe (getLine >>= either fail pure . scriptReader) pure mScript
+    scr <- maybe readScriptFromStdin pure mScript
     let scriptHash = toScriptHash scr
         allKeyHashes = foldScript (:) [] scr
         getRole (KeyHash r _) = r
@@ -101,3 +102,7 @@ run Cmd{script=mScript,govType} = do
             scriptHashToText scriptHash role (Just govType)
         Nothing ->
             fail (prettyErrValidateScript NotUniformKeyType)
+  where
+    readScriptFromStdin = do
+        input <- TIO.getContents
+        either fail pure (scriptReader (T.unpack (T.strip input)))
