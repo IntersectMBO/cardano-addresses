@@ -54,6 +54,9 @@ publicKeySize = 32
 ccSize :: Int
 ccSize = 32
 
+masterKeyGenerationSize :: Int
+masterKeyGenerationSize = encryptedKeySize + ccSize
+
 signatureSize :: Int
 signatureSize = 64
 
@@ -105,17 +108,22 @@ encryptedCreate sec pass cc
             else return $ CryptoFailed CryptoError_SecretKeyStructureInvalid
 
 -- | Create a new encrypted key using the output of the masterKeyGeneration directly (96 bytes)
--- using the encryption passphrase.
+-- using the encryption passphrase. Fails with an error if the secret is not 96 bytes.
 encryptedCreateDirectWithTweak :: (ByteArrayAccess passphrase, ByteArrayAccess secret)
                                => secret
                                -> passphrase
                                -> EncryptedKey
-encryptedCreateDirectWithTweak sec pass =
-    EncryptedKey $ BA.allocAndFreeze totalKeySize $ \ekey ->
-        withByteArray sec  $ \psec  ->
-        withByteArray pass $ \ppass -> do
-            _ <- wallet_encrypted_new_from_mkg ppass (fromIntegral $ BA.length pass) psec ekey
-            return ()
+encryptedCreateDirectWithTweak sec pass
+    | BA.length sec /= masterKeyGenerationSize =
+        error ("encryptedCreateDirectWithTweak: secret needs to be "
+            ++ show masterKeyGenerationSize ++ " bytes, got : "
+            ++ show (BA.length sec))
+    | otherwise =
+        EncryptedKey $ BA.allocAndFreeze totalKeySize $ \ekey ->
+            withByteArray sec  $ \psec  ->
+            withByteArray pass $ \ppass -> do
+                _ <- wallet_encrypted_new_from_mkg ppass (fromIntegral $ BA.length pass) psec ekey
+                return ()
 
 -- | Create a new encrypted key that uses a different passphrase
 encryptedChangePass :: (ByteArrayAccess oldPassPhrase, ByteArrayAccess newPassPhrase)
