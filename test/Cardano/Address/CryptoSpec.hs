@@ -40,7 +40,11 @@ import Cardano.Address.Crypto
     , sha3_256
     )
 import Cardano.Address.Crypto.Wallet.Encrypted
-    ( encryptedChainCode, encryptedCreateDirectWithTweak, unEncryptedKey )
+    ( encryptedChainCode
+    , encryptedCreate
+    , encryptedCreateDirectWithTweak
+    , unEncryptedKey
+    )
 import Cardano.Address.Derivation
     ( hashCredential, hashWalletId )
 import Codec.Binary.Encoding
@@ -49,6 +53,8 @@ import Control.Exception
     ( ErrorCall (..), evaluate )
 import Control.Monad
     ( forM_ )
+import Crypto.Error
+    ( CryptoError (..) )
 import Data.ByteString
     ( ByteString )
 import Data.List
@@ -223,6 +229,46 @@ spec = describe "Cardano.Address.Crypto" $ do
     -- -----------------------------------------------------------
     -- Key generation
     -- -----------------------------------------------------------
+
+    describe "encryptedCreate" $ do
+        it "rejects a secret whose size is not 32 bytes" $ do
+            let pass = mempty :: ScrubbedBytes
+                cc = BS.replicate 32 0x2A :: ByteString
+            forM_ [0, 1, 31, 33, 64] $ \n ->
+                expectCryptoError
+                    (encryptedCreate (BS.replicate n 0x11) pass cc)
+                    CryptoError_SecretKeySizeInvalid
+
+        it "rejects a chain code whose size is not 32 bytes" $ do
+            let pass = mempty :: ScrubbedBytes
+                sec = BS.replicate 32 0x11 :: ByteString
+            forM_ [0, 1, 31, 33, 64] $ \n ->
+                expectCryptoError
+                    (encryptedCreate sec pass (BS.replicate n 0x2A))
+                    CryptoError_SecretKeySizeInvalid
+
+        it "accepts 32-byte secret and chain code and preserves the chain code" $ do
+            let sec = BS.replicate 32 0x11
+                cc = BS.pack [1 .. 32]
+                pass = "secret passphrase" :: ScrubbedBytes
+            case encryptedCreate sec pass cc of
+                CryptoFailed err -> fail ("encryptedCreate failed: " <> show err)
+                CryptoPassed key -> do
+                    BS.length (unEncryptedKey key) `shouldBe` 128
+                    encryptedChainCode key `shouldBe` cc
+
+        it "produces a key usable for signing and verification" $ do
+            let sec = BS.replicate 32 0x11
+                cc = BS.pack [1 .. 32]
+                pass = "secret passphrase" :: ScrubbedBytes
+            case encryptedCreate sec pass cc of
+                CryptoFailed err -> fail ("encryptedCreate failed: " <> show err)
+                CryptoPassed key -> do
+                    let xprv = either (error . ("ccXPrv: " <>)) id
+                            $ ccXPrv (unEncryptedKey key)
+                        sig = ccSign pass xprv ("hello" :: ByteString)
+                    ccVerify (ccToXPub xprv) ("hello" :: ByteString) sig
+                        `shouldBe` True
 
     describe "ccGenerate (Byron)" $ do
         it "produces 128-byte XPrv from >= 32 byte seed" $ do
@@ -416,6 +462,11 @@ isRight' _ = False
 isCryptoFailed :: CryptoFailable a -> Bool
 isCryptoFailed (CryptoFailed _) = True
 isCryptoFailed _ = False
+
+expectCryptoError :: CryptoFailable a -> CryptoError -> IO ()
+expectCryptoError result expected = case result of
+    CryptoFailed err -> err `shouldBe` expected
+    CryptoPassed _   -> fail "expected CryptoFailed"
 
 errorCallContaining :: String -> Selector ErrorCall
 errorCallContaining needle (ErrorCall msg) = needle `isInfixOf` msg

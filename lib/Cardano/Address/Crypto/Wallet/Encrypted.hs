@@ -45,6 +45,9 @@ totalKeySize = encryptedKeySize + publicKeySize + ccSize
 --totalPublicKeySize :: Int
 --totalPublicKeySize = publicKeySize + ccSize
 
+secretSeedSize :: Int
+secretSeedSize = 32
+
 encryptedKeySize :: Int
 encryptedKeySize = 64
 
@@ -89,15 +92,16 @@ unEncryptedKey :: EncryptedKey -> ByteString
 unEncryptedKey (EncryptedKey e) = e
 
 -- | Create a new encrypted key from the secret, encrypting the secret in memory
--- using the passphrase.
+-- using the passphrase. Both the secret and the chain code must be 32 bytes.
 encryptedCreate :: (ByteArrayAccess passphrase, ByteArrayAccess secret, ByteArrayAccess cc)
                 => secret
                 -> passphrase
                 -> cc
                 -> CryptoFailable EncryptedKey
 encryptedCreate sec pass cc
-    | BA.length sec /= 32 = CryptoFailed CryptoError_SecretKeySizeInvalid
-    | otherwise          = unsafePerformIO $ do
+    | BA.length sec /= secretSeedSize = CryptoFailed CryptoError_SecretKeySizeInvalid
+    | BA.length cc /= ccSize          = CryptoFailed CryptoError_SecretKeySizeInvalid
+    | otherwise                       = unsafePerformIO $ do
         (r, k) <- BA.allocRet totalKeySize $ \ekey ->
             withByteArray sec  $ \psec  ->
             withByteArray pass $ \ppass ->
