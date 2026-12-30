@@ -39,16 +39,30 @@ import Cardano.Address.Crypto
     , pbkdf2HmacSha512
     , sha3_256
     )
+import Cardano.Address.Crypto.Wallet.Encrypted
+    ( encryptedChainCode, encryptedCreateDirectWithTweak, unEncryptedKey )
 import Cardano.Address.Derivation
     ( hashCredential, hashWalletId )
 import Codec.Binary.Encoding
     ( AbstractEncoding (..), encode )
 import Control.Exception
-    ( evaluate )
+    ( ErrorCall (..), evaluate )
+import Control.Monad
+    ( forM_ )
 import Data.ByteString
     ( ByteString )
+import Data.List
+    ( isInfixOf )
 import Test.Hspec
-    ( Spec, anyErrorCall, describe, it, shouldBe, shouldSatisfy, shouldThrow )
+    ( Selector
+    , Spec
+    , anyErrorCall
+    , describe
+    , it
+    , shouldBe
+    , shouldSatisfy
+    , shouldThrow
+    )
 
 import qualified Data.ByteArray as BA
 import qualified Data.ByteArray.Encoding as BAE
@@ -224,6 +238,54 @@ spec = describe "Cardano.Address.Crypto" $ do
                 (ccUnXPrv (ccGenerateNew seed (mempty :: ScrubbedBytes) (mempty :: ScrubbedBytes)))
                 `shouldBe` 128
 
+    describe "encryptedCreateDirectWithTweak" $ do
+        it "rejects undersized master key generation output" $ do
+            let pass = mempty :: ScrubbedBytes
+                force key = BS.length (unEncryptedKey key)
+            forM_ [0, 1, 64, 95] $ \n ->
+                evaluate (force (encryptedCreateDirectWithTweak
+                    (BS.replicate n 0x2A) pass))
+                    `shouldThrow` anyErrorCall
+
+        it "rejects oversized master key generation output" $ do
+            let pass = mempty :: ScrubbedBytes
+                force key = BS.length (unEncryptedKey key)
+            forM_ [97, 128] $ \n ->
+                evaluate (force (encryptedCreateDirectWithTweak
+                    (BS.replicate n 0x2A) pass))
+                    `shouldThrow` anyErrorCall
+
+        it "reports the required and actual sizes on invalid input" $
+            evaluate (BS.length (unEncryptedKey (encryptedCreateDirectWithTweak
+                (BS.singleton 1) (mempty :: ScrubbedBytes))))
+                `shouldThrow` errorCallContaining "96 bytes, got : 1"
+
+        it "accepts exactly 96 bytes and preserves the chain code" $ do
+            let mkg = BS.pack [1 .. 96]
+                ekey = encryptedCreateDirectWithTweak
+                    mkg (mempty :: ScrubbedBytes)
+            BS.length (unEncryptedKey ekey) `shouldBe` 128
+            encryptedChainCode ekey `shouldBe` BS.drop 64 mkg
+
+        it "produces a key usable for signing and verification" $ do
+            let mkg = BS.pack [1 .. 96]
+                pass = "secret passphrase" :: ScrubbedBytes
+                ekey = encryptedCreateDirectWithTweak mkg pass
+                xprv = either (error . ("ccXPrv: " <>)) id
+                    $ ccXPrv (unEncryptedKey ekey)
+                sig = ccSign pass xprv ("hello" :: ByteString)
+            encryptedChainCode ekey `shouldBe` BS.drop 64 mkg
+            ccVerify (ccToXPub xprv) ("hello" :: ByteString) sig
+                `shouldBe` True
+
+        it "matches ccGenerateNew on PBKDF2-derived 96-byte input" $ do
+            let seed = bsToScrubbed "sixteen bytes!.."
+                genPass = "second factor" :: ScrubbedBytes
+                keyPass = "key passphrase" :: ScrubbedBytes
+                mkg = pbkdf2HmacSha512 4096 96 genPass seed
+            ccUnXPrv (ccGenerateNew seed genPass keyPass)
+                `shouldBe` unEncryptedKey (encryptedCreateDirectWithTweak mkg keyPass)
+
     -- -----------------------------------------------------------
     -- Signing and verification
     -- -----------------------------------------------------------
@@ -354,3 +416,6 @@ isRight' _ = False
 isCryptoFailed :: CryptoFailable a -> Bool
 isCryptoFailed (CryptoFailed _) = True
 isCryptoFailed _ = False
+
+errorCallContaining :: String -> Selector ErrorCall
+errorCallContaining needle (ErrorCall msg) = needle `isInfixOf` msg

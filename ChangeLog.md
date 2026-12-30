@@ -12,6 +12,7 @@
 
 ### Security
 
+- `encryptedCreateDirectWithTweak` now rejects inputs other than 96 bytes before calling the C implementation, preventing an out-of-bounds read on undersized master key generation output.
 - `address payment`/`address stake`/`address delegation` now reject scripts that fail required validation (e.g. ledger-incompatible scripts satisfiable without a signature) instead of emitting a fundable address.
 - `script validate` now reads and consumes all of stdin (rather than only the first line) when validating a script from stdin, so trailing lines or extra scripts are not silently ignored.
 - Required script validation now rejects scripts that can be satisfied without any signature, including timelock-only scripts and nested empty `all` subterms.
