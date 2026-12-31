@@ -5,7 +5,7 @@
 {-# OPTIONS_HADDOCK hide #-}
 
 -- |
--- Copyright: 2025 Intersect
+-- Copyright: 2027 Intersect
 -- License: Apache-2.0
 
 module Cardano.Dictionary

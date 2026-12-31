@@ -5,7 +5,7 @@
 {-# OPTIONS_HADDOCK hide #-}
 
 -- |
--- Copyright: 2025 Intersect
+-- Copyright: 2027 Intersect
 -- License: Apache-2.0
 --
 -- Adopted from https://github.com/IntersectMBO/cardano-crypto/blob/develop/src/Crypto/Encoding/BIP39/english.hs
