@@ -1,7 +1,6 @@
 ## [4.4.0]
 
-
-## [4.3.0]
+## [4.3.0] - 2026-12-31
 
 ### Fixed
 
@@ -32,9 +31,6 @@
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
 - Shelley bech32 address HRPs now follow CIP-19 strictly: only network tag `1` is mainnet (`addr`/`stake`), while tags `0` and reserved `2..15` use `addr_test`/`stake_test` in `addressHrp`, `fromBech32`, and `address payment`/`address stake` generation. Previously only bit 0 was checked, so odd reserved tags could be presented as mainnet addresses.
 - `--network-tag` now rejects values outside `Word32` range instead of wrapping silently.
-
-### Security
-
 - Override the docs toolchain's transitive `websocket-driver` to `0.8.3` (with `websocket-extensions` `0.3.0`) to remediate its resource-exhaustion and uncaught-exception advisories; the current Docusaurus release still pulls the vulnerable version via `sockjs`/`faye-websocket`.
 - Override the docs toolchain's transitive `serialize-javascript` to `7.1.3`, `css-what` to `8.1.0`, `minimatch` to `11.0.25`, `postcss-selector-parser` to `7.1.8`, `parse5` to `8.1.1`, and `domutils` to `4.1.0` to remediate their published advisories; the current Docusaurus release still pulls the vulnerable versions. Patch `domutils` to keep the deprecated `domhandler` type-predicate re-exports required by Docusaurus's CJS `css-select`/`cheerio` transitive dependencies.
 - Replace the docs toolchain's unpatched `html-minifier-terser` (affected by template-delimiter injection, quadratic-time ReDoS, and custom-fragment XSS advisories through `8.0.0`) with the patched `html-minifier` `5.6.4` via an npm override alias, adding CJS `require` compatibility for Docusaurus's SSG minifier, disabling synchronous minification of the dev EJS template in `html-webpack-plugin`, and dropping deprecated minifier options.
