@@ -33,7 +33,8 @@
 ### Security
 
 - Override the docs toolchain's transitive `websocket-driver` to `0.8.3` (with `websocket-extensions` `0.3.0`) to remediate its resource-exhaustion and uncaught-exception advisories; the current Docusaurus release still pulls the vulnerable version via `sockjs`/`faye-websocket`.
-- Override the docs toolchain's transitive `serialize-javascript` to `7.1.3`, `css-what` to `8.1.0`, and `minimatch` to `11.0.12` to remediate their published advisories; the current Docusaurus release still pulls the vulnerable versions.
+- Override the docs toolchain's transitive `serialize-javascript` to `7.1.3`, `css-what` to `8.1.0`, `minimatch` to `11.0.25`, `postcss-selector-parser` to `7.1.8`, `parse5` to `8.1.1`, and `domutils` to `4.1.0` to remediate their published advisories; the current Docusaurus release still pulls the vulnerable versions. Patch `domutils` to keep the deprecated `domhandler` type-predicate re-exports required by Docusaurus's CJS `css-select`/`cheerio` transitive dependencies.
+- Accept the remaining `html-minifier-terser` advisories (all versions through `8.0.0` are affected with no upstream patch): Docusaurus only minifies trusted static HTML during the docs build and does not pass the output through a template engine afterwards, so the template-delimiter injection path is not reachable.
 
 ## [4.2.0]  - 2026-11-27
 
