@@ -1,0 +1,12 @@
+diff --git a/node_modules/@docusaurus/core/lib/webpack/client.js b/node_modules/@docusaurus/core/lib/webpack/client.js
+index 1a76dd7..9b0d58c 100644
+--- a/node_modules/@docusaurus/core/lib/webpack/client.js
++++ b/node_modules/@docusaurus/core/lib/webpack/client.js
+@@ -78,6 +78,7 @@ async function createStartClientConfig({ props, minify, poll, faster, configureW
+             // Generates an `index.html` file with the <script> injected.
+             new html_webpack_plugin_1.default({
+                 template: path_1.default.join(__dirname, './templates/dev.html.template.ejs'),
++                minify: false,
+                 // So we can define the position where the scripts are injected.
+                 inject: false,
+                 filename: 'index.html',

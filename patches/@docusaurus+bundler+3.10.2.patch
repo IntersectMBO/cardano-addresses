@@ -1,0 +1,14 @@
+diff --git a/node_modules/@docusaurus/bundler/lib/minifyHtml.js b/node_modules/@docusaurus/bundler/lib/minifyHtml.js
+index 39c73b4..33ccea9 100644
+--- a/node_modules/@docusaurus/bundler/lib/minifyHtml.js
++++ b/node_modules/@docusaurus/bundler/lib/minifyHtml.js
+@@ -36,9 +36,6 @@ async function getTerserMinifier() {
+                     removeRedundantAttributes: false,
+                     removeEmptyAttributes: false,
+                     sortAttributes: false,
+-                    sortClassName: false,
+-                    removeScriptTypeAttributes: true,
+-                    removeStyleLinkTypeAttributes: true,
+                     useShortDoctype: true,
+                     minifyJS: true,
+                 });
