@@ -5,7 +5,7 @@
 {-# OPTIONS_HADDOCK hide #-}
 
 -- |
--- Copyright: 2025 Intersect
+-- Copyright: 2027 Intersect
 -- License: Apache-2.0
 --
 -- Adopted from https://github.com/bloxbean/cardano-client-lib/blob/master/crypto/src/main/resources/mnemonic/wordlist/french.txt
