@@ -1,0 +1,14 @@
+diff --git a/node_modules/html-minifier-terser/package.json b/node_modules/html-minifier-terser/package.json
+index 0000000..1111111 100644
+--- a/node_modules/html-minifier-terser/package.json
++++ b/node_modules/html-minifier-terser/package.json
+@@ -31,7 +31,8 @@
+   "exports": {
+     ".": {
+       "types": "./dist/types/htmlminifier.d.ts",
+-      "import": "./src/htmlminifier.js"
++      "import": "./src/htmlminifier.js",
++      "require": "./src/htmlminifier.js"
+     },
+     "./package.json": "./package.json"
+   },
