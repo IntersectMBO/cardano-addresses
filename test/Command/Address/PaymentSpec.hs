@@ -23,6 +23,8 @@ import Test.QuickCheck.Monadic
 import Test.Utils
     ( cli, describeCmd )
 
+import Test.AddressScriptValidation
+    ( paymentKeyHash1, paymentKeyHash2, specAddressScriptValidation )
 import Test.Arbitrary
     ()
 
@@ -139,6 +141,13 @@ spec = describeCmd [ "address", "payment" ] $ do
             ] ""
         out `shouldBe` ""
         err `shouldContain` "All keys of a script must have the same role"
+
+    specAddressScriptValidation
+        [ "address", "payment", "--network-tag", "mainnet" ]
+        ""
+        (\hash -> cli [ "address", "payment", "--network-tag", "mainnet" ] (hash <> "\n"))
+        paymentKeyHash1
+        paymentKeyHash2
 
 specShelleyFromXPub :: [String] -> String -> String -> String -> SpecWith ()
 specShelleyFromXPub phrase path networkTag want = it ("golden shelley (payment) " <> path) $ do

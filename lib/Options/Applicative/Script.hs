@@ -64,12 +64,12 @@ scriptReader =
 validatedScriptArg :: Parser (Script KeyHash)
 validatedScriptArg = argument (eitherReader validatedScriptReader) $ mempty
     <> metavar "SCRIPT"
-    <> help "Script string in the simple script syntax (e.g. 'all [vk1..., vk2...]' or 'any [vk..., at_least 1 [...]]' or 'at_least N [...]' with optional 'active_from'/'active_until' timelocks). Scripts that the ledger would accept without any signature are rejected."
+    <> help "Script string in the simple script syntax (e.g. 'all [vk1..., vk2...]' or 'any [vk..., at_least 1 [...]]' or 'at_least N [...]' with optional 'active_from'/'active_until' timelocks). Scripts that fail recommended validation (e.g. contradictory timelocks or duplicate signers) are rejected."
 
 validatedScriptReader :: String -> Either String (Script KeyHash)
 validatedScriptReader str = do
     script <- scriptReader str
-    case validateScript RequiredValidation script of
+    case validateScript RecommendedValidation script of
         Left err -> Left (prettyErrValidateScript err)
         Right () -> pure script
 

@@ -11,6 +11,9 @@ import Test.Hspec
 import Test.Utils
     ( cli, describeCmd )
 
+import Test.AddressScriptValidation
+    ( specAddressScriptValidation, stakeKeyHash1, stakeKeyHash2 )
+
 spec :: Spec
 spec = describeCmd [ "address", "delegation" ] $ do
     specFromExtendedKey defaultPhrase "1852H/1815H/0H/2/0"
@@ -87,6 +90,13 @@ spec = describeCmd [ "address", "delegation" ] $ do
             ] defaultAddrMainnet
         out `shouldBe` ""
         err `shouldContain` "The script is ill-formed and is not going to be accepted by the ledger."
+
+    specAddressScriptValidation
+        [ "address", "delegation" ]
+        defaultAddrMainnet
+        (\hash -> cli [ "address", "delegation", hash ] defaultAddrMainnet)
+        stakeKeyHash1
+        stakeKeyHash2
 
     specMalformedAddress "💩"
 
