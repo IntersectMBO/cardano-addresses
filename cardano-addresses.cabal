@@ -239,6 +239,7 @@ test-suite unit
       Data.Word7Spec
       Options.Applicative.DerivationSpec
       System.IO.ExtraSpec
+      Test.AddressScriptValidation
       Test.Arbitrary
       Test.Utils
       Paths_cardano_addresses

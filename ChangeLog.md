@@ -12,6 +12,7 @@
 
 ### Security
 
+- `address payment`/`address stake`/`address delegation` now apply recommended script validation and reject scripts with contradictory timelocks, duplicate signers that weaken thresholds, or other unsafe patterns instead of emitting a fundable address.
 - `encryptedCreateDirectWithTweak` now rejects inputs other than 96 bytes before calling the C implementation, preventing an out-of-bounds read on undersized master key generation output.
 - `encryptedCreate` now rejects chain codes other than 32 bytes before calling the C implementation, preventing an out-of-bounds read of adjacent memory into the returned key's chain code.
 - `address payment`/`address stake`/`address delegation` now reject scripts that fail required validation (e.g. ledger-incompatible scripts satisfiable without a signature) instead of emitting a fundable address.

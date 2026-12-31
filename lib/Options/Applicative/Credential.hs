@@ -53,7 +53,7 @@ delegationCredentialArg helpDoc = argument (eitherReader reader) $ mempty
        `orElse`
        case scriptReader str of
            Right script ->
-               case validateScript RequiredValidation script of
+                case validateScript RecommendedValidation script of
                    Left err -> Left (prettyErrValidateScript err)
                    Right () -> Right (DelegationFromScript script)
            Left _ -> Left errMsg
